@@ -1,0 +1,34 @@
+# JARVIS roadmap
+
+This roadmap mirrors the master specification. Implement one phase at a time, satisfy that phase's acceptance criteria, update records, and stop at its boundary. Phase 00 is the only phase completed so far. Phase 01 must not begin without user approval.
+
+| Phase | Scope | Status / gate |
+|---:|---|---|
+| 00 | Research and technical validation | Complete: docs and proposed baseline; no app code or live integrations |
+| 01 | Foundation/reproducible backend and frontend setup | Await user approval |
+| 02 | SQLite persistence, migrations, conversation CRUD | Not started |
+| 03 | One genuine streaming AI provider, persisted chat | Not started; API access/spend needs approval |
+| 04 | Primary UI and design system | Not started; no nonfunctional fake navigation |
+| 05 | Typed tools, permissions and approvals | Not started |
+| 06 | Bounded durable agent runtime | Not started |
+| 07 | Cost accounting and multi-model routing | Not started; additional provider only if approved/justified |
+| 08 | Isolated project workspaces/file management | Not started |
+| 09 | Real software generation and modification | Not started |
+| 10 | Isolated cloud execution and preview | Not started; sandbox provider/billing approval required |
+| 11 | Evidence-based bounded automatic debugging | Not started |
+| 12 | User-controlled memory and knowledge base | Not started |
+| 13 | Web research with citations | Not started |
+| 14 | Push-to-talk voice | Not started; per-provider cost/privacy check |
+| 15 | Documents and creative studio | Not started; paid media operations need explicit authorization |
+| 16 | Scoped browser/desktop assistance | Not started; consequential actions approval-bound |
+| 17 | Reminders and productivity automation | Not started; laptop-off limitation visible |
+| 18 | MCP, plugins, measured multi-agent workflows | Not started; authorization still local |
+| 19 | Tauri desktop packaging and measured low-resource optimization | Not started; target OS required |
+| 20 | Production readiness, recovery, release | Not started; release needs user approval |
+
+## Phase boundary policy
+
+- No shortcut implementation of future modules or fake demonstrations.
+- Research provider terms/pricing immediately before each paid or external integration phase; no service activation without user permission.
+- A phase is not marked complete on code presence alone: run focused tests, full applicable validations, document manual setup/limitations, and report verifiable outcomes.
+- Preserve the master spec as the authority; record justified improvements as ADRs.
