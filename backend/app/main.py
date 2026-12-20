@@ -1,0 +1,170 @@
+"""JARVIS local API application entry point."""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
+
+from app.api import router as persistence_router
+from app.config import Settings
+from app.database import Database
+from app.logging_config import configure_logging
+from app.schemas import HealthResponse
+from app.services import (
+    ConversationNotFoundError,
+    CredentialLikeValueError,
+    SettingsUnavailableError,
+    UnsafeMessageError,
+    UnsupportedSettingError,
+)
+
+logger = logging.getLogger("jarvis.persistence")
+
+
+def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
+    """Build the API with validated settings and an injectable local database."""
+    app_settings = settings or Settings()
+    configure_logging(app_settings.log_level)
+    try:
+        app_database = database or Database.for_data_dir(app_settings.data_dir)
+    except (OSError, ValueError) as exc:
+        logger.error("database configuration failed (%s)", type(exc).__name__)
+        raise RuntimeError("The local database could not be configured.") from None
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        try:
+            app_database.migrate()
+        except Exception as exc:
+            logger.error("database initialization failed (%s)", type(exc).__name__)
+            app_database.dispose()
+            raise RuntimeError("The local database could not be initialized.") from None
+        try:
+            yield
+        finally:
+            app_database.dispose()
+
+    application = FastAPI(
+        title="JARVIS Local API",
+        version="0.2.0",
+        lifespan=lifespan,
+    )
+    application.state.database = app_database
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=app_settings.allowed_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Content-Type"],
+    )
+
+    api = APIRouter(prefix="/api/v1")
+
+    @api.get("/health", response_model=HealthResponse, tags=["health"])
+    def health() -> HealthResponse:
+        """Report that the local API process can serve requests."""
+        return HealthResponse(status="ok")
+
+    application.include_router(api)
+    application.include_router(persistence_router)
+
+    @application.exception_handler(ConversationNotFoundError)
+    async def conversation_not_found(_: Request, __: ConversationNotFoundError) -> JSONResponse:
+        return JSONResponse(
+            status_code=404,
+            content={
+                "code": "conversation_not_found",
+                "message": "The conversation was not found.",
+            },
+        )
+
+    @application.exception_handler(CredentialLikeValueError)
+    async def credential_like_value(_: Request, __: CredentialLikeValueError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "code": "credential_like_value",
+                "message": "Values that resemble credentials cannot be stored here.",
+            },
+        )
+
+    @application.exception_handler(UnsafeMessageError)
+    async def unsafe_message(_: Request, __: UnsafeMessageError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={"code": "unsafe_message", "message": "Message content is not accepted."},
+        )
+
+    @application.exception_handler(UnsupportedSettingError)
+    async def unsupported_setting(_: Request, __: UnsupportedSettingError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422,
+            content={
+                "code": "unsupported_setting",
+                "message": "The setting update is not supported.",
+            },
+        )
+
+    @application.exception_handler(SettingsUnavailableError)
+    async def settings_unavailable(_: Request, __: SettingsUnavailableError) -> JSONResponse:
+        logger.error("application settings row unavailable")
+        return JSONResponse(
+            status_code=503,
+            content={
+                "code": "settings_unavailable",
+                "message": "Application settings are unavailable.",
+            },
+        )
+
+    @application.exception_handler(RequestValidationError)
+    async def request_validation_error(_: Request, __: RequestValidationError) -> JSONResponse:
+        # FastAPI's default error body includes submitted values. Keep credentials out of errors.
+        return JSONResponse(
+            status_code=422,
+            content={"code": "validation_error", "message": "The request could not be accepted."},
+        )
+
+    @application.exception_handler(IntegrityError)
+    async def integrity_error(_: Request, exc: IntegrityError) -> JSONResponse:
+        logger.error("database constraint failure (%s)", type(exc).__name__)
+        return JSONResponse(
+            status_code=409,
+            content={
+                "code": "database_conflict",
+                "message": "The requested change conflicts with stored data.",
+            },
+        )
+
+    @application.exception_handler(OperationalError)
+    async def operational_error(_: Request, exc: OperationalError) -> JSONResponse:
+        logger.error("database unavailable (%s)", type(exc).__name__)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "code": "database_unavailable",
+                "message": "The local database is temporarily unavailable.",
+            },
+        )
+
+    @application.exception_handler(SQLAlchemyError)
+    async def database_error(_: Request, exc: SQLAlchemyError) -> JSONResponse:
+        logger.error("database operation failed (%s)", type(exc).__name__)
+        return JSONResponse(
+            status_code=500,
+            content={
+                "code": "database_error",
+                "message": "The database operation could not be completed.",
+            },
+        )
+
+    return application
+
+
+app = create_app()

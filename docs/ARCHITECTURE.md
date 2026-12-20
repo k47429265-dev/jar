@@ -1,6 +1,6 @@
 # JARVIS architecture baseline
 
-**Status:** Proposed architecture from Phase 00; no implementation exists yet.
+**Status:** Phases 01 and 02 foundations implemented; future architecture remains a target design.
 **Source of truth:** Master specification sections 3–14.
 **Updated:** 2026-12-20.
 
@@ -31,7 +31,7 @@ React + TypeScript browser UI
 Later, on-demand only: isolated cloud sandbox behind a provider-neutral interface.
 ```
 
-This is a target boundary map, not a set of existing source modules. Create modules only when their phase starts; do not scaffold empty future features.
+The current implementation consists of the Phase 01 local API/config/logging/health route and web shell, plus the Phase 02 SQLite/settings/conversation/message persistence stack and its focused UI. Provider, task, tool, memory, workspace and later modules in this diagram remain targets, not existing features. Create modules only when their phase starts; do not scaffold empty future features.
 
 ## Trust boundaries and data flow
 
@@ -55,7 +55,7 @@ The application-level model contract should normalize request/task IDs, messages
 
 ## Persistence boundary
 
-SQLite stores metadata, messages, tasks, audit events, and settings; larger binary/artifact files remain in app-owned filesystem storage with hashes and database references. Use migrations from first persistence release, scoped repositories, foreign keys and bounded writes. FTS5 is optional at runtime and must be checked. Backups and restore validation are later acceptance requirements.
+Phase 02 stores only a singleton non-secret settings row, conversations, and messages in `<user-data-dir>/jarvis.sqlite3`. SQLAlchemy 2.1.10 uses built-in pysqlite and synchronous sessions; Alembic 1.20.1 owns all schema changes. `Database` sets SQLite foreign keys and a bounded busy timeout on every connection. Repositories define persistence contracts/adapters; services perform use-case validation and transaction boundaries; FastAPI routes serialize Pydantic schemas. Conversation deletion cascades to messages. Pagination is bounded offset pagination, with indexes on update chronology and `(conversation_id, created_at, id)`. Files/artifacts, FTS, tasks, audit events and memory are not included in Phase 02. A local online-backup copy is prepared, but restore automation/verification, encryption and retention are future work.
 
 ## Security invariants
 
@@ -70,6 +70,10 @@ SQLite stores metadata, messages, tasks, audit events, and settings; larger bina
 
 No agent framework, multi-agent delegation, semantic/vector database, scheduler, MCP client, desktop shell, browser automation, local LLM, sandbox provider, voice stack, or fake feature pages. These are later phases and require fresh research and acceptance criteria.
 
-## Next architectural gate
+## Implemented phase boundaries
 
-Phase 01 may set up only the reproducible Python/TypeScript foundations, app configuration, health endpoint, minimal shell, dev proxy, local-only binding, and tests. It must not implement persistence, provider chat, tool execution, or later roadmap features.
+**Phase 01:** reproducible Python/npm lockfiles, validated configuration, redacting JSON logs, `GET /api/v1/health`, minimal React shell, error boundary, Vite proxy, loopback/CORS validation, tests.
+
+**Phase 02:** platform-local SQLite path, SQLAlchemy engine/session setup, Alembic migration environment and initial schema, singleton whitelisted settings, conversation/message models, repository contracts and SQLAlchemy adapters, transactional services, versioned Pydantic API, persistence-focused UI, backup preparation, and tests.
+
+**Not implemented:** provider chat, AI-generated responses, tasks/tools/permissions, workspaces/files, memory, or later roadmap modules. Phase 03 is the next gate and requires separate user approval.

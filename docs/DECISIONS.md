@@ -1,6 +1,6 @@
 # Architecture decision records
 
-**Last updated:** 2026-12-20. Decisions are Phase 00 proposals unless marked otherwise; implementation has not begun.
+**Last updated:** 2026-12-20. Entries marked implemented/accepted are the current baseline; the remaining entries are decisions for later phases.
 
 ## ADR-0001 — API-first, local-first modular monolith
 
@@ -10,12 +10,12 @@
 - **Alternatives:** Microservices, hosted-first backend, local LLM, distributed queue. Rejected for unnecessary operating cost and maintenance at this scale.
 - **Consequences:** Keep APIs/provider interfaces clean; defer horizontal scaling and always-on services until observed requirements justify them.
 
-## ADR-0002 — Python 3.14 line and uv
+## ADR-0002 — Python 3.14 preferred; support floor Python 3.11
 
-- **Status:** Proposed baseline.
-- **Decision:** Start with CPython 3.14.x (current maintenance patch researched: 3.14.11) and uv-managed `pyproject.toml` / `uv.lock`.
-- **Rationale:** Current official Python release and Tier 1 uv support; inspected Python dependency declarations/wheels cover 3.14. Python 3.15.3 is newer but its release is very recent; prefer the more mature supported line until a real clean install proves broader compatibility.
-- **Consequences:** User environment must be checked before Phase 01; lock and clean-install test required there. Do not treat the Arena Python 3.11 runtime as the target environment.
+- **Status:** Phase 01 baseline implemented; Python 3.14 validation remains open.
+- **Decision:** Use `uv` with `pyproject.toml` / `uv.lock`; declare Python `>=3.11` to support the available Debian 12 runtime, while retaining Python 3.14.x as the preferred target. Do not pin an interpreter in `.python-version` until the user's target laptop is known.
+- **Rationale:** Phase 00 showed the selected dependency metadata supports Python 3.14; current FastAPI/Pydantic/SQLAlchemy packages also declare Python 3.11+ support. The phase ran on Python 3.11.2. An attempt to obtain Python 3.14.11 via uv failed because GitHub's certificate chain was not trusted in this runner; TLS verification was not bypassed.
+- **Consequences:** Python 3.11 compatibility is executed and verified here; Python 3.14 remains unverified in this environment and must be tested on the target/supported machine before claiming compatibility. Do not treat runner hardware/software as the user's laptop.
 
 ## ADR-0003 — React/Vite/Tailwind browser frontend
 
@@ -24,12 +24,12 @@
 - **Rationale:** Preserves the specified web stack. Checked Vite/plugin/Testing Library peer metadata and Node 24 engine compatibility. Keep a browser app first; defer desktop.
 - **Consequences:** Use package lock, small bundles, lazy feature loading. shadcn/ui, Monaco, animation and charts are opt-in/later, not baseline installs. Recheck TypeScript 7 when official docs and integration support mature.
 
-## ADR-0004 — SQLite first; add async DB driver only when justified
+## ADR-0004 — SQLite, synchronous SQLAlchemy, Alembic from first persistence
 
-- **Status:** Proposed baseline.
-- **Decision:** SQLite with SQLAlchemy and Alembic, runtime FTS5 feature check. Start with SQLAlchemy's standard SQLite driver/synchronous DB access; keep HTTP provider calls async. Add aiosqlite only if measured concurrent usage or latency justifies it.
-- **Rationale:** One-user desktop workload and low write concurrency; fewer DB layers and dependencies simplify transaction behavior. The master spec permits aiosqlite “where appropriate.”
-- **Consequences:** Confirm API route execution style and DB session lifecycle in Phase 01/02, avoid blocking the event loop, test transactions and foreign keys, and support graceful FTS5 fallback.
+- **Status:** Implemented in Phase 02.
+- **Decision:** Use file-backed SQLite with SQLAlchemy 2.1.10, Alembic 1.20.1, pysqlite and synchronous FastAPI routes. Enable foreign keys and a bounded busy wait for every connection. Apply Alembic migrations before the app serves requests. Keep FTS5 as a later-phase runtime gate.
+- **Rationale:** Single-user, low-write-concurrency workload; no need for an async DB driver or separate database service. SQLAlchemy sync operations run in FastAPI's worker thread for normal `def` endpoints.
+- **Consequences:** The configured database must be a local file-backed SQLite database; network URLs and SQLite URI options are rejected. Continue testing transactions, foreign-key cascades, migration upgrades and concurrency behavior. Do not add aiosqlite unless measured need supports it.
 
 ## ADR-0005 — One provider first: OpenAI Responses API, proposed gpt-6-luna
 
@@ -57,6 +57,27 @@
 - **Status:** Accepted from master spec.
 - **Decision:** SQLite FTS5 for initial keyword/phrase retrieval if target SQLite build supports it; evaluate embeddings and vector search only after a measured retrieval gap and budget/privacy review.
 - **Rationale:** Avoid additional database complexity and embedding cost for a single-user MVP.
+
+## ADR-0009 — Starlette TestClient uses httpx2 in the test group
+
+- **Status:** Accepted and implemented in Phase 01.
+- **Decision:** Use `httpx2` only for FastAPI/Starlette `TestClient` in development dependencies, not as an application network layer.
+- **Context:** The current Starlette installed for the selected FastAPI release emits a deprecation warning when `TestClient` falls back to `httpx` and directs users to install `httpx2`. The FastAPI tutorial still describes the conventional `httpx` path; the current runtime warning was verified directly. Using the newer supported test transport removes that warning without adding a production dependency.
+- **Consequences:** Recheck this test-client dependency as Starlette evolves. Provider SDK/network clients remain a later phase decision.
+
+## ADR-0010 — Private local data path and backup preparation
+
+- **Status:** Implemented in Phase 02.
+- **Decision:** Store the single SQLite file beneath the platform's per-user application-data directory by default; allow an explicit `JARVIS_DATA_DIR` override. Reject non-SQLite URLs, SQLite URI options and database-file symlinks. Apply owner-only directory/file permissions where supported. Prepare backups with SQLite's online backup API into a private subdirectory and atomically publish an integrity-checked copy.
+- **Rationale:** Keep personal history out of the source checkout, preserve WAL-consistent copies, and avoid silently accepting external database/network targets.
+- **Limitations:** SQLite file/backup content is not encrypted. Phase 02 prepares a local copy only; retention, off-device protection, restore automation and demonstrated disaster recovery remain future work. Common credential-like patterns are blocked, not every possible secret format.
+
+## ADR-0011 — Minimal whitelisted settings and explicit credential screening
+
+- **Status:** Implemented in Phase 02.
+- **Decision:** Persist only `theme` and `confirm_before_delete` in a singleton settings row; reject unknown settings. Reject commonly recognizable API keys/tokens/private keys in conversation titles and message bodies before persistence, and never echo submitted values in validation responses.
+- **Rationale:** Provide the requested initial preferences without turning this phase into credential management or an arbitrary settings store.
+- **Limitations:** Pattern screening is defense in depth and cannot detect every credential. Users should not paste secrets into conversation text; Phase 02 does not implement secret storage.
 
 ## Decision log policy
 

@@ -1,7 +1,9 @@
 # Security baseline
 
-**Status:** Design requirements only; no application security controls exist yet.
+**Status:** Phases 01–02 implement loopback-only API binding/CORS, non-secret defaults, Git exclusions, JSON log redaction, safe database errors, owner-only app-data directory/file permissions where supported, and whitelisted settings. These are foundation safeguards, not a complete security model.
 **Updated:** 2026-12-20.
+
+Phase 02 stores ordinary conversation text/settings in an unencrypted local SQLite file; it does not create a credential store. Settings accept only `theme` and `confirm_before_delete`. Conversation title/message validation blocks common credential-like patterns and generic validation responses do not echo request values, but pattern matching cannot detect every secret format. Keep sensitive credentials out of titles/messages; use OS disk encryption and account protections. Database paths are configured only via local `JARVIS_DATA_DIR`, must be file-backed SQLite, and symlinked database files are rejected. No authentication or remote access is implemented; do not expose beyond loopback.
 
 ## Non-negotiable controls from the master specification
 
