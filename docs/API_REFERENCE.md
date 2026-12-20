@@ -1,28 +1,69 @@
 # API reference
 
-**Status:** No application API exists yet.
-**Target in master specification:** Versioned JSON REST API at `/api/v1`, later with typed streaming events.
+**Status:** Phase 02 implements local health, conversation/message persistence, and safe preferences. No provider/chat engine exists.
+**Base path:** `/api/v1`
 **Updated:** 2026-12-20.
 
-## Phase 01 scope
+All endpoints are JSON except `DELETE`, which returns `204 No Content`. The dev API binds to loopback and accepts only configured HTTP loopback CORS origins. This is not an authenticated remote API. UUID path parameters and Pydantic bodies are validated. Database error details and submitted validation values are not returned to clients.
 
-If approved, Phase 01 may add only `GET /api/v1/health` (or an equivalent documented health route agreed during implementation) to verify local backend readiness. It must not imply the persistence, chat, task, tool, memory, project, or integration endpoints below are implemented.
+## Health
 
-## Planned endpoint groups (not implemented)
+### `GET /api/v1/health`
 
-- Settings / providers / models
-- Conversations / messages / run events / cancellation
-- Projects / files / snapshots / export / build / test / preview
-- Tasks / steps / approvals / pause / resume / cancel
-- Memories / documents / search
-- Usage / budgets / tools / integrations
+Returns `200 { "status": "ok" }`. Confirms only that the process can serve a request; it does not make a provider call.
 
-The complete proposed path list is in master specification sections 14.2–14.8. Add actual request/response schemas, auth/origin rules, error codes and streaming format when a phase implements each endpoint. Never publish placeholders as working routes.
+## Conversations
 
-## Planned event contract (not implemented)
+### `POST /api/v1/conversations`
 
-Typed event envelope: unique event ID, timestamp, run ID, event type and validated payload. Event examples in the specification include `run.started`, `response.delta`, `tool.requested`, `approval.requested`, and terminal run events. Reconnection and duplicate suppression need sequence identifiers. Choose SSE for one-way chat/progress streaming unless bidirectional requirements justify WebSocket/WebRTC.
+Body: optional `{ "title": "..." }`; default title is `New conversation`. Titles are trimmed, required nonempty, at most 120 characters, and credential-like values are rejected. Returns `201` with conversation ID, title, and UTC creation/update timestamps.
 
-## Error contract (design target)
+### `GET /api/v1/conversations?limit=20&offset=0`
 
-Each application error should have a stable code, user-readable message, request ID, retryable flag and optional safe diagnostic data. Do not expose stack traces, provider secrets or raw credentials.
+Returns a page ordered by last update, newest first: `{ "items": [...], "limit": 20, "offset": 0, "has_more": false }`. `limit` is 1–100; `offset` is 0–100000.
+
+### `GET /api/v1/conversations/{conversation_id}`
+
+Returns persisted metadata or `404 conversation_not_found`.
+
+### `PATCH /api/v1/conversations/{conversation_id}`
+
+Body `{ "title": "..." }`; renames in a transaction and updates `updated_at`.
+
+### `DELETE /api/v1/conversations/{conversation_id}`
+
+Returns `204`; deletes messages with the conversation using SQLite `ON DELETE CASCADE`. The frontend asks for confirmation according to the persisted `confirm_before_delete` preference.
+
+## Messages
+
+### `POST /api/v1/conversations/{conversation_id}/messages`
+
+Body `{ "role": "user", "content": "..." }`; accepted roles are `user` and `assistant`, with `user` as default. Content must be nonempty, at most 20,000 characters, and common credential-like strings are rejected. Returns `201` with message metadata. This stores only the provided text; it does not call an AI provider or generate a response.
+
+### `GET /api/v1/conversations/{conversation_id}/messages?limit=50&offset=0`
+
+Returns messages in chronological order with the same `{ items, limit, offset, has_more }` page envelope. Returns `404` if the parent conversation does not exist.
+
+## Application settings
+
+### `GET /api/v1/settings`
+
+Returns the singleton, non-secret preferences, seeded by migration: `theme` (`system`, `light`, or `dark`) and `confirm_before_delete` (boolean), plus `updated_at`.
+
+### `PATCH /api/v1/settings`
+
+Updates one or both whitelisted settings. Unknown fields, empty patches, unsupported values and `null` are rejected. No credential/provider-key fields exist in this model or API.
+
+## Error responses
+
+- `404 conversation_not_found`: conversation does not exist.
+- `409 database_conflict`: stored-data constraint conflict; no SQL or path details.
+- `422 validation_error` (or safe setting/message-specific code): invalid input; body does not echo submitted values.
+- `503 database_unavailable` / `settings_unavailable`: local database could not serve the operation.
+- `500 database_error`: other SQLAlchemy operation failure.
+
+Responses contain a stable `code` and safe `message`, but Phase 02 does not yet implement request IDs or a generalized error taxonomy. No stack trace, SQL statement, filesystem path, or driver detail is returned.
+
+## Later-phase routes/events (not implemented)
+
+Provider/model configuration, chat/run streaming, projects/files, tasks/tools/approvals, memory/search, usage and integrations remain future phases. Typed event envelope and error-contract expansion remain design targets; no placeholder routes are published.

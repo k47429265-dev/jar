@@ -1,7 +1,7 @@
 # Instructions for future JARVIS development sessions
 
 1. Before coding, read the master specification (`JARVIS_Master_Architecture_and_Development_Plan.docx`), this file, `README.md`, and `docs/CURRENT_PHASE.md`, `docs/PROGRESS.md`, `docs/DECISIONS.md`, `docs/KNOWN_ISSUES.md`, and the relevant architecture/research documentation.
-2. Work on **one phase only**. Confirm its current status and the user's approval before starting. Phase 00 is complete; Phase 01 is awaiting approval. Do not proceed without approval.
+2. Work on **one phase only**. Confirm its current status and the user's approval before starting. Phases 00, 01, and 02 are complete; Phase 03 is not started and requires separate user approval. Do not proceed without approval.
 3. Preserve the specified API-first, local-first, modular-monolith architecture. Record any justified deviation in `docs/DECISIONS.md`; never silently substitute a provider or framework.
 4. Verify current official documentation, supported runtime/dependency compatibility, model IDs/capabilities, data handling, and pricing immediately before using them. Record sources and the check date. A researched proposal is not an integration test.
 5. Do not create accounts, enable billing, spend credits, or make paid/live provider requests without the user's explicit permission. Do not ask for secrets in chat; use backend-only configuration and `.env.example` with placeholders if a later phase requires it.
@@ -13,10 +13,11 @@
 11. Keep runtime databases, personal workspaces, generated artifacts, logs, credentials, and `.env` files out of version control. Preserve existing user changes and avoid destructive repository operations.
 12. Stop at the approved phase boundary and provide the specification's phase completion report, including incomplete work and manual steps.
 
-## Phase 00 baseline (verified 2026-12-20)
+## Verified implementation baseline (2026-12-20)
 
-- Proposed runtime baseline: Python 3.14.11; Node.js 24 LTS (currently observed in this execution environment: Node 22.22.3). Use `uv` and npm with checked-in lockfiles in Phase 01.
-- Proposed frontend: React 19.3.1, Vite 8.4.4, TypeScript 6.0.3, Tailwind CSS 4.3.5. See `docs/TECH_STACK.md` for compatibility checks and version caveats.
-- Proposed initial model/provider: OpenAI Responses API, `gpt-6-luna`, with streaming and function calling documented. No key/account/API request was used; billing and account entitlements are unverified.
+- Backend: Python `>=3.11`, uv-managed `backend/pyproject.toml` / `backend/uv.lock`, FastAPI, SQLAlchemy 2.1.10, Alembic 1.20.1, local SQLite, Pydantic schemas, transactional services, and JSON logging with best-effort redaction. Tests ran on Arena Python 3.11.2. Python 3.14.11 remains preferred but its managed installation was blocked by a GitHub TLS certificate error; no TLS bypass was used.
+- Frontend: React 19.3.1, Vite 8.4.4, TypeScript 6.0.3, Tailwind CSS 4.3.5 in `frontend/`, locked by `package-lock.json`. Tests/build ran on Node 22.22.3; Node 24 LTS is still recommended and the user's machine is unknown.
+- Implemented local routes include health, conversation/message persistence, and whitelisted non-secret settings. No provider/AI generation, tool execution, memory, workspace or project functionality exists yet.
+- Proposed later provider remains OpenAI Responses API, `gpt-6-luna`; no key/account/API request was used. Billing and account entitlements are unverified.
 - Proposed sandbox candidate only: E2B; selection/integration remains Phase 10 work, and no account or paid feature was activated.
 - The available machine is an Arena execution container, **not confirmed as the user's laptop**. Do not treat its hardware/software as the target device.

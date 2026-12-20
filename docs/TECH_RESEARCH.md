@@ -47,7 +47,7 @@ Sources below are official project/provider documentation unless marked Python P
 
 - Official Node.js release table lists Node 24 as LTS and Node 26 as LTS; use Node 24 LTS conservatively because it satisfies the inspected toolchain while avoiding unnecessary runtime churn. [Node.js release status](https://nodejs.org/en/about/previous-releases)
 - Vite 8.4.4 and `@vitejs/plugin-react` 6.3.1 npm metadata both require Node `^20.19.0 || >=22.12.0`; plugin React requires Vite `^8.0.0`. Vitest 5.1.2 supports Node `^22.12.0 || ^24.0.0 || >=26.0.0` and Vite 6.4/7/8. Tailwind's Vite plugin 4.3.5 lists Vite 5–8 as peer-compatible. React DOM 19.3.1 requires React `^19.3.1`; Testing Library React 16.3.3 accepts React 18/19. Node 24 meets all checked engine constraints.
-- Current npm registry version metadata (2026-12-20): React/React DOM 19.3.1, Vite 8.4.4, TypeScript 6.0.3, `@vitejs/plugin-react` 6.3.1, Tailwind CSS and `@tailwindcss/vite` 4.3.5, Vitest 5.1.2, Testing Library React 16.3.3, Playwright 1.66.1. TypeScript 6.0.3 is selected instead of the registry's newer 7.x release because the TypeScript official 6.0 release notes describe 6.0 as the transition ahead of 7.0; re-evaluate at Phase 01. [React 19.3 announcement](https://react.dev/blog/2026/09/09/react-19-3) · [Vite guide](https://vite.dev/guide/) · [TypeScript 6.0 release notes](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html)
+- Current npm registry version metadata (2026-12-20): React/React DOM 19.3.1, Vite 8.4.4, TypeScript 6.0.3, `@vitejs/plugin-react` 6.3.1, Tailwind CSS and `@tailwindcss/vite` 4.3.5, Vitest 5.1.2, Testing Library React 16.3.3, Playwright 1.66.1. TypeScript 6.0.3 was selected for Phase 01 instead of the registry's newer 7.x release because the TypeScript 6.0 release notes describe 6.0 as the transition ahead of 7.0; the pinned frontend dependency was installed, tested and built in Phases 01–02. [React 19.3 announcement](https://react.dev/blog/2026/09/09/react-19-3) · [Vite guide](https://vite.dev/guide/) · [TypeScript 6.0 release notes](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html)
 - npm package metadata established runtime/peer constraints, but installation and production build were not run. Lock exact patch versions in `package-lock.json` in Phase 01 after rechecking official release notes and clean-install compatibility.
 
 ### Initial model provider and model
@@ -102,7 +102,7 @@ All are arithmetic estimates from published per-token prices, not quotes or actu
 
 - Actual end-user laptop and supported OS are unknown. Recheck compatibility on that machine before selecting desktop packaging or promising resource use.
 - The actual provider catalog/account plan may differ by region, workspace, future catalog changes, or feature access. A successful authorized, bounded integration test is still required in Phase 03.
-- Version metadata and peer ranges are not the same as a complete lockfile or end-to-end test. Phase 01 must install and test the proposed combination on a supported machine.
+- Version metadata and peer ranges are not the same as cross-platform validation. Phase 01 resolved locks, clean installs and tests on the Arena runner; the user's target laptop and Python 3.14 / Node 24 combinations remain unverified.
 - Privacy policies and public prices are dynamic; do not treat a provider's training statement as a no-retention guarantee.
 - The user's maximum monthly budget is unknown. The example values in the master spec are not configured limits; ask before setting paid defaults.
 - E2B's starter credits are not proof of a permanently free or suitable service. Do not create an account or activate a sandbox without approval.
@@ -121,3 +121,28 @@ All are arithmetic estimates from published per-token prices, not quotes or actu
 | Current price | Official pages checked; planning estimates listed above |
 | API key / sandbox / paid activation | None; no credentials, accounts, live calls, sandbox or purchase |
 | Automated tests | Not applicable to docs-only Phase 00; no tests run and none claimed |
+
+## Phase 01 revalidation addendum — 2026-12-20
+
+Official setup documentation was revisited immediately before implementation:
+
+- FastAPI first steps and testing: https://fastapi.tiangolo.com/tutorial/first-steps/ · https://fastapi.tiangolo.com/tutorial/testing/
+- Pydantic Settings: https://docs.pydantic.dev/latest/concepts/pydantic_settings/
+- uv project/lockfile: https://docs.astral.sh/uv/guides/projects/
+- Vite: https://vite.dev/guide/ · Tailwind with Vite: https://tailwindcss.com/docs/installation/using-vite
+- React 19.3: https://react.dev/blog/2026/09/09/react-19-3 · TypeScript 6.0: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-6-0.html
+
+Phase 01 pinned and installed FastAPI 0.168.3, Pydantic Settings 2.16.4, Uvicorn 0.58.0, python-dotenv 1.2.4, pytest 9.2.0, Ruff 0.17.8 and `httpx2` 2.18.1 (test-only). Frontend packages were pinned to the already researched stable versions in `frontend/package.json` and resolved by npm. Node 22.22.3 meets the checked Vite/Vitest/jsdom engines. The current Starlette TestClient emitted a deprecation warning with `httpx`; its runtime message recommended `httpx2`, so the test dependency was switched and the warning disappeared.
+
+An attempt to install Python 3.14.11 with uv failed because the execution container could not validate the GitHub Python-build-standalone certificate chain. TLS verification was not disabled. To complete the foundation on a tested runtime, `backend/pyproject.toml` declares Python >=3.11 and the project was installed/tested on the available Python 3.11.2. This does **not** establish that the user's laptop has Python 3.11+, nor that Python 3.14 works in this checkout; both remain explicit compatibility gates.
+
+## Phase 02 persistence research addendum — 2026-12-20
+
+Official documentation and registry metadata reviewed before selecting/pinning persistence dependencies:
+
+- SQLAlchemy SQLite dialect (2.1 docs): https://docs.sqlalchemy.org/en/21/dialects/sqlite.html — uses the built-in pysqlite driver; configure SQLite connection behavior through SQLAlchemy connection events, including foreign-key enforcement.
+- Alembic migration tutorial: https://alembic.sqlalchemy.org/en/latest/tutorial.html — migration environments are source-controlled, application-aware environments; `env.py` is the correct place to select/provide the connection and metadata.
+- Pydantic validators: https://docs.pydantic.dev/latest/concepts/validators/ — field/model validators can enforce request-boundary constraints.
+- PyPI package metadata checked directly for SQLAlchemy 2.1.10 (`Requires-Python >=3.11`) and Alembic 1.20.1 (`>=3.10`); both declare Python 3.11–3.15 classifiers in the registry metadata. `uv` resolved and installed the exact pins on the available Python 3.11.2.
+
+Decision retained from ADR-0004: synchronous SQLAlchemy/pysqlite behind synchronous FastAPI route functions, one local SQLite file, Alembic before serving requests. SQLite URI/query overrides and non-SQLite URLs are rejected. User-data directory is platform-local by default and configurable by `JARVIS_DATA_DIR`. No additional driver, database service, paid dependency, provider, or credential system was added.

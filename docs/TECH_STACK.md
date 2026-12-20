@@ -1,19 +1,19 @@
 # Proposed technology stack
 
 **Snapshot checked:** 2026-12-20
-**Status:** Phase 00 proposal; no dependencies installed. Recheck versions, resolve, and lock in the phase that first implements each area.
+**Status:** Phase 01 baseline implemented; backend and frontend lockfiles committed. Phase 00 version research and Phase 01 install results are point-in-time; recheck before upgrades or new feature phases.
 
 ## Primary runtime matrix
 
 | Layer | Proposed baseline | Version evidence / policy | Notes |
 |---|---|---|---|
-| Backend runtime | CPython 3.14.11; support Python `>=3.14,<3.15` initially | Python 3.14.11 is a current maintenance release; dependencies below declare compatible Python ranges; uv lists 3.14 Tier 1 | Prefer stable 3.14 branch over newly released 3.15 until all runtime dependencies are tested. Do not require a GPU or local model. |
+| Backend runtime | Python `>=3.11`; preferred target remains CPython 3.14.x | Phase 01 dependencies declare Python >=3.11; Phase 01 ran successfully on the available Python 3.11.2 runtime | Python 3.14.11 is preferred from the Phase 00 release review, but its managed download was blocked by a TLS certificate failure in this runner. Python 3.14 itself has not been built/tested here. Do not require a GPU or local model. |
 | Python environment/dependencies | `uv` 0.14.0, `pyproject.toml`, `uv.lock` | uv docs call lockfile exact and cross-platform | One consistent manager; never hand-edit lock. |
 | API | FastAPI 0.168.3; Uvicorn 0.58.0 | Current PyPI metadata requires Python >=3.11 | Avoid optional server extras that pull in unneeded deploy services; include only what is actually used. |
 | Schemas/config | Pydantic 2.14.4; pydantic-settings 2.16.4 | Python >=3.10/3.11; FastAPI v2 guidance | Pydantic v2 only. |
-| Persistence | SQLite + SQLAlchemy 2.1.10 + Alembic 1.20.1 | Current SQLAlchemy SQLite support covers pysqlite/aiosqlite | Start with built-in `sqlite3` through SQLAlchemy; add aiosqlite 0.22.1 only if async database I/O is justified. FTS5 availability checked at runtime. |
+| Persistence | SQLite + SQLAlchemy 2.1.10 + Alembic 1.20.1 | Pinned and installed for Phase 02; Python >=3.11 metadata checked; SQLAlchemy SQLite dialect and Alembic migration docs reviewed | Uses built-in pysqlite, SQLAlchemy 2.x ORM, foreign-key PRAGMA per connection, bounded busy wait, and synchronous request handlers. Alembic owns schema changes. No aiosqlite or second database. FTS5 remains a later-phase runtime gate. |
 | Provider HTTP / initial provider | Official OpenAI Python SDK 3.74.1; HTTPX 0.29.0 only where direct async HTTP is needed | SDK requires Python >=3.10; use Responses API, not provider calls scattered through business code | Proposed `gpt-6-luna`; key remains backend-only; no live test yet. Avoid a second routing SDK or LiteLLM for MVP. |
-| Backend quality | pytest 9.2.0; Ruff 0.17.8 | Current PyPI metadata | Add type checker after comparing support and setup in Phase 01; strict annotations and CI checks remain required. |
+| Backend quality | pytest 9.2.0; Ruff 0.17.8; Starlette TestClient via `httpx2` 2.18.1 | Current PyPI metadata; current Starlette emits a deprecation warning for its legacy `httpx` test-client transport and directs users to `httpx2` | `httpx2` is a test-only dependency, not a provider transport. Add a type checker after comparing support and setup; strict annotations remain required. |
 | Frontend runtime | Node.js 24 LTS; npm from official Node distribution | Vite 8 and plugin React require Node ^20.19 or >=22.12; Vitest 5 supports Node 24 | Current workspace is Node 22.22.3, which meets the checked minimum but is not the target user's machine. |
 | UI / bundling | React + React DOM 19.3.1; Vite 8.4.4; `@vitejs/plugin-react` 6.3.1 | npm registry peer/engine metadata checked | Vite 8 plugin peer constraint verified. |
 | Frontend types / styling | TypeScript 6.0.3; Tailwind CSS 4.3.5 + `@tailwindcss/vite` 4.3.5 | Tailwind Vite peer supports Vite 5–8; TypeScript 6 official docs reviewed | TypeScript 7.x exists in registry but not selected until official docs/support mature. |

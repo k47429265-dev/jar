@@ -2,49 +2,63 @@
 
 **Last updated:** 2026-12-20
 **Branch:** `arena/fe383269-jar`
-**Phase 00 status:** Complete as research/documentation. **Phase 01 status:** Not started; user approval required.
+**Current phase:** Phase 02 complete in the available Arena runner. See [`PHASE_02_COMPLETION_REPORT.md`](PHASE_02_COMPLETION_REPORT.md). Phase 03 has not started and requires separate approval.
 
 ## Phase 00 — Research and Technical Validation
 
 ### Completed
 
-- Read all sections and appendices of the master `.docx` specification; checked the initial repository state.
-- Captured the available runner's OS/hardware/tool versions while noting this is not the user's target machine.
-- Queried current official documentation and release metadata for backend, frontend, provider/model, MCP, sandbox, and pricing candidates.
-- Proposed Python 3.14.x, Node 24 LTS, a compatible React/Vite/Tailwind baseline, SQLite/SQLAlchemy/Alembic, OpenAI Responses API and `gpt-6-luna`; documented compatibility evidence and caveats.
-- Compared OpenAI, Gemini, Anthropic and E2B/Daytona options; documented token/sandbox cost examples and API data retention considerations.
-- Created required continuity, architecture, security, API, testing, roadmap, issues, changelog and stack/research records.
-- No production code, package installation, API key, provider call, external account, sandbox, or paid service was created/used.
+- Read the master `.docx` specification and inspected the original repository and runner.
+- Recorded the runner hardware/runtime without claiming it is the user's laptop.
+- Researched official framework/provider/model/sandbox documentation and package release metadata.
+- Proposed the local-first/API-first architecture, stack and provider/cost/privacy baseline.
+- No live provider/account/sandbox/paid operation was used.
 
-### Commands and checks actually run
+## Phase 01 — Foundation and Repository Setup
 
-- Listed repository contents and inspected Git status.
-- Extracted DOCX XML text to a temporary file outside the repository and reviewed the full extracted document.
-- Read OS release, `uname`, `lscpu`, `free`, `df`; checked Python/Node/npm/Git/uv versions.
-- Checked SQLite version and created an in-memory FTS5 table successfully in the runner.
-- Queried Python Package Index JSON for latest release version, `Requires-Python`, and CPython 3.14 wheel metadata; queried npm registry versions, engines, and peer dependencies.
-- Consulted official Python, FastAPI, Pydantic, SQLAlchemy, uv, React, Vite, TypeScript, Node, OpenAI, Google, Anthropic, MCP, E2B and Daytona documentation; URLs recorded in `TECH_RESEARCH.md`.
-- Audited all 14 required documentation files for presence, checked repository-local Markdown links and trailing whitespace, and ran `git diff --check`; no missing files, broken local links, whitespace issues, or tracked diff errors were found.
+### Completed
 
-### Tests / actual results
+- Locked Python and npm project dependencies; built the FastAPI and React/Vite/TypeScript/Tailwind foundations.
+- Added validated configuration, redacting JSON logging, health route, loopback configuration, same-origin proxy and basic error handling.
+- Phase 01 runner validation recorded in `docs/PHASE_01_COMPLETION_REPORT.md` and `docs/TESTING.md`.
 
-- No application code or test suite existed; no unit/integration/E2E tests, builds, lint, type-check, provider calls, or smoke tests were run.
-- SQLite FTS5 capability probe passed in the current runner only. This is not a product test.
-- Framework compatibility work is documentary metadata/peer-range verification, not a resolved install test.
-- Do not interpret “Phase 00 complete” as product functionality or a working API integration.
+## Phase 02 — Database and Persistence
 
-## Remaining work / approval gate
+### Implemented
 
-- Wait for explicit approval to start Phase 01.
-- Target laptop and user monthly budget are unknown.
-- Resolve/lock and test dependencies in Phase 01 on the actual target or a supported equivalent.
-- Test OpenAI API only in Phase 03 after the user supplies/configures credentials through an approved secure method and authorizes a bounded paid test.
-- Recheck sandbox costs/security and ask for approval before use in Phase 10.
+- SQLAlchemy 2.1.10 / Alembic 1.20.1 are exactly pinned in `backend/pyproject.toml` and `backend/uv.lock`.
+- `Database` builds only a local file-backed SQLite engine, creates the user-data directory at migration time, sets foreign-key enforcement/busy timeout, and applies owner-only database-file permissions on POSIX where supported.
+- Alembic revision `20261220_0001` creates a seeded singleton application-settings record, conversations and child messages, with checks, timestamps, chronology indexes and `ON DELETE CASCADE`.
+- Repository Protocol contracts and SQLAlchemy adapters are separate from transactional application services and FastAPI route/schema concerns.
+- API supports conversation create/list/detail/rename/delete; message create/list; settings GET/PATCH; bounded pagination and safe error envelopes.
+- UI lists, creates, opens, renames, deletes and paginates conversations; persists/view messages; reads/updates delete-confirmation preference. UI clearly states no AI response is generated.
+- Backup preparation creates an atomic integrity-checked SQLite copy under the app data directory; no restore/retention/encryption feature is claimed.
+- Common credential-like values are rejected in conversation titles/messages; settings accept only safe whitelisted preferences. This is heuristic, not a secret manager.
+
+### Validation performed
+
+- `uv sync --locked --all-groups`: passed.
+- `uv run --locked ruff check app migrations tests`: passed.
+- `uv run --locked ruff format --check app migrations tests`: passed.
+- `uv run --locked pytest`: **21 passed** (including all Phase 01 backend tests).
+- `npm ci --ignore-scripts --no-audit --no-fund`: clean install passed (104 packages).
+- `npm test`: **5 passed** (3 test files, including existing Phase 01 UI/error-boundary coverage).
+- `npm run typecheck`: passed.
+- `npm run build`: passed; Vite 8.4.4 generated 19 modules, JS 230.12 kB / 71.57 kB gzip and CSS 12.35 kB / 3.62 kB gzip.
+- Isolated migrations: empty `alembic upgrade head`, `alembic current`, `alembic check` (no new operations), `alembic downgrade base`, repeat upgrade and schema/settings seed inspection passed.
+- Persistence/backup suite verified restart/reconnection, pagination, transaction rollback, safe database errors, credential rejection, and backup integrity.
+- Real local Vite-proxy/Uvicorn smoke test: conversation/message/settings survived a complete backend restart using temporary app data; processes/data were cleaned up.
+- Repository whitespace and documentation local-link checks passed.
+
+## Validation limits / unresolved items
+
+Runner: Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8. Python 3.14.11 acquisition failed due the runner's GitHub certificate-trust issue and TLS verification was not bypassed. Node 24 LTS and the user's laptop are not verified. SQLite storage/backups are not encrypted. Pattern-based credential filtering is best effort; backup restore/retention are not implemented. See `docs/KNOWN_ISSUES.md`.
 
 ## Phase ledger
 
 | Phase | Name | Status |
 |---:|---|---|
-| 00 | Research and Technical Validation | Complete (documented baseline; live calls/integration intentionally not tested) |
-| 01 | Foundation and Repository Setup | Awaiting user approval |
-| 02–20 | Per master specification | Not started |
+| 00 | Research and Technical Validation | Complete |
+| 01 | Foundation and Repository Setup | Complete (Phase 01 validation report available) |
+| 02 | Database and Persistence | Complete on the documented Arena runner; user device/runtime compatibility remains unverified |
+| 03–20 | Per master specification | Not started; Phase 03 requires separate user approval |
