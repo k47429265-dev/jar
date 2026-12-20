@@ -52,15 +52,15 @@ export function App() {
           </span>
           <span>JARVIS</span>
         </a>
-        <span className="phase-label">FOUNDATION</span>
+        <span className="phase-label">CHAT ENGINE</span>
       </header>
 
       <section className="welcome" aria-labelledby="welcome-title">
         <p className="eyebrow">LOCAL ASSISTANT PLATFORM</p>
-        <h1 id="welcome-title">A clear foundation for what comes next.</h1>
+        <h1 id="welcome-title">A thoughtful assistant, kept in your control.</h1>
         <p className="welcome-copy">
-          JARVIS is running locally. This foundation reports only verified service status;
-          assistant capabilities will arrive in their approved development phases.
+          Stream conversation-aware responses through the server-configured AI provider. Your
+          conversation history stays in the local JARVIS database.
         </p>
       </section>
 
@@ -89,7 +89,7 @@ export function App() {
 
       <footer className="footer-note">
         <span className="footer-indicator" aria-hidden="true" />
-        <span>Local development · No AI provider configured</span>
+        <span>Local development · Provider credentials remain on the backend</span>
       </footer>
     </main>
   );

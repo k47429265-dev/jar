@@ -25,11 +25,22 @@ class ConversationRepository(Protocol):
 class MessageRepository(Protocol):
     """Persistence operations for chronological message records."""
 
-    def add(self, conversation: Conversation, *, role: str, content: str) -> Message: ...
+    def add(
+        self,
+        conversation: Conversation,
+        *,
+        role: str,
+        content: str,
+        model_id: str | None = None,
+        input_tokens: int | None = None,
+        output_tokens: int | None = None,
+    ) -> Message: ...
 
     def list_page(
         self, conversation_id: UUID, limit: int, offset: int
     ) -> tuple[list[Message], bool]: ...
+
+    def list_recent(self, conversation_id: UUID, limit: int) -> list[Message]: ...
 
 
 class SettingsRepository(Protocol):

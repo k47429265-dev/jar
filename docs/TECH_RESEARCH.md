@@ -146,3 +146,27 @@ Official documentation and registry metadata reviewed before selecting/pinning p
 - PyPI package metadata checked directly for SQLAlchemy 2.1.10 (`Requires-Python >=3.11`) and Alembic 1.20.1 (`>=3.10`); both declare Python 3.11–3.15 classifiers in the registry metadata. `uv` resolved and installed the exact pins on the available Python 3.11.2.
 
 Decision retained from ADR-0004: synchronous SQLAlchemy/pysqlite behind synchronous FastAPI route functions, one local SQLite file, Alembic before serving requests. SQLite URI/query overrides and non-SQLite URLs are rejected. User-data directory is platform-local by default and configurable by `JARVIS_DATA_DIR`. No additional driver, database service, paid dependency, provider, or credential system was added.
+
+## Phase 03 — AI provider and chat engine
+
+Fresh official documentation checked before integration:
+
+- OpenAI Responses streaming guide: https://developers.openai.com/api/docs/guides/streaming-responses — Python SDK streams typed semantic events; text deltas are provisional. `response.output_text.done` is not proof of whole-response completion. Handle `response.completed`, `response.incomplete`, `response.failed`, `error`, and an iterator ending without a terminal event distinctly. This informed the adapter's completed-only persistence behavior.
+- OpenAI official Python SDK: https://github.com/openai/openai-python — async client supports Responses API with `stream=True` and async iteration. Pinned official `openai==3.74.1`; SDK reads the key server-side.
+- GPT-6 Luna model catalog: https://developers.openai.com/api/docs/models/gpt-6-luna — model listed as Responses API capable, text output, streaming supported, tool capability available. It is the researched default, not proof of any user's account entitlement.
+- OpenAI pricing page: https://developers.openai.com/api/docs/pricing — page checked at integration time listed Standard short-context gpt-6-luna input at $0.10 and output at $0.50 per million text tokens. Price and billing status are dynamic; these are not a configured user budget.
+- OpenAI data controls: https://developers.openai.com/api/docs/guides/your-data — API content not used to train/improve models by default unless opted in; abuse-monitoring logs can include content and are retained up to 30 days by default. Responses state/retention depends on endpoint/features and controls; `store: false` does not mean zero retention. ZDR/MAM requires eligibility and approval.
+- Registry: PyPI metadata for OpenAI SDK 3.74.1 reports Python >=3.10. `backend/pyproject.toml` and `backend/uv.lock` pin the SDK.
+- Frontend npm registry metadata checked for `react-markdown` 10.1.0, `rehype-highlight` 7.0.2 and `highlight.js` 11.13.0. These render Markdown/code; raw HTML support is not enabled.
+
+### Applied implementation choices
+
+- Provider-neutral normalized contract with a real OpenAI Responses adapter and deterministic fake provider.
+- Server-side `OPENAI_API_KEY`; the UI gets only readiness and configured model IDs. Model selection is constrained by backend `JARVIS_OPENAI_MODELS` JSON list; `JARVIS_OPENAI_MODEL` chooses a default.
+- Conversation-aware context includes up to the most recent 30 turns under a 60,000-character total budget; response output is capped at 4,096 tokens. Provider request uses `store: false`.
+- SSE carries only application-owned `start`, `delta`, `completed`, and `error` events. Assistant messages are saved only after provider completion and include available usage. Partial output remains explicitly unsaved.
+- At most two attempts total; connection, timeout, and selected 5xx failures can retry only before any text is emitted. No retry after partial output. Cancellation propagates.
+
+### Verification boundary
+
+No `OPENAI_API_KEY` was configured. No API account, billing, key, live request, invalid live key, quota, entitlement, region or network behavior was tested. Fake-provider tests validate local contracts and persistence but are not a real-provider integration test. Do not claim otherwise or make a live/paid call without explicit user authorization.

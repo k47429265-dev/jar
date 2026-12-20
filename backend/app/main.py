@@ -13,6 +13,8 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 
 from app.api import router as persistence_router
+from app.chat import ProviderFailure
+from app.chat_api import router as chat_router
 from app.config import Settings
 from app.database import Database
 from app.logging_config import configure_logging
@@ -57,6 +59,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         lifespan=lifespan,
     )
     application.state.database = app_database
+    application.state.settings = app_settings
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.allowed_origins,
@@ -74,6 +77,15 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     application.include_router(api)
     application.include_router(persistence_router)
+    application.include_router(chat_router)
+
+    @application.exception_handler(ProviderFailure)
+    async def provider_failure(_: Request, exc: ProviderFailure) -> JSONResponse:
+        code = 422 if exc.code == "model_not_available" else 503
+        return JSONResponse(
+            status_code=code,
+            content={"code": exc.code, "message": exc.message},
+        )
 
     @application.exception_handler(ConversationNotFoundError)
     async def conversation_not_found(_: Request, __: ConversationNotFoundError) -> JSONResponse:

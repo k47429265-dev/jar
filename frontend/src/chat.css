@@ -1,0 +1,134 @@
+.chat-model-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 160px;
+}
+
+.model-select-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.model-select-label select {
+  max-width: 190px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: #e6edf7;
+  background: #101b2d;
+}
+
+.configuration-state {
+  color: #fbbf24;
+  font-size: 11px;
+}
+
+.chat-connection-state {
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.chat-error {
+  margin: 12px 4px 0;
+  padding: 10px 12px;
+  border: 1px solid rgb(239 68 68 / 30%);
+  border-radius: 8px;
+  color: #fecaca;
+  background: rgb(127 29 29 / 18%);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.chat-state {
+  margin: 12px 4px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.chat-state code {
+  color: #a5f3fc;
+}
+
+.message-item-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.message-metadata {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.markdown-content {
+  white-space: normal;
+}
+
+.markdown-content > :first-child {
+  margin-top: 0;
+}
+
+.markdown-content > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown-content pre {
+  max-width: 100%;
+  padding: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #080e18;
+  white-space: pre;
+}
+
+.markdown-content code:not(pre code) {
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: #a5f3fc;
+  background: rgb(34 211 238 / 9%);
+}
+
+.markdown-content a {
+  color: #67e8f9;
+}
+
+.markdown-image-placeholder {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.message-item--streaming {
+  border-color: rgb(34 211 238 / 32%);
+}
+
+.stop-button {
+  padding: 9px 12px;
+  border: 1px solid rgb(248 113 113 / 45%);
+  border-radius: 9px;
+  color: #fecaca;
+  background: rgb(127 29 29 / 28%);
+  cursor: pointer;
+}
+
+.stop-button:hover {
+  background: rgb(127 29 29 / 45%);
+}
+
+@media (max-width: 650px) {
+  .model-select-label {
+    align-items: flex-end;
+    flex-direction: column;
+  }
+
+  .model-select-label select {
+    max-width: 140px;
+  }
+}

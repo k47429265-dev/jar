@@ -11,6 +11,9 @@ export type Message = {
   role: "user" | "assistant";
   content: string;
   created_at: string;
+  model_id?: string | null;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
 };
 
 export type Page<T> = {
@@ -26,6 +29,24 @@ export type AppSettings = {
   updated_at: string;
 };
 
+export type ChatConfiguration = {
+  configured: boolean;
+  provider: "openai";
+  models: Array<{
+    id: string;
+    provider: "openai";
+    label: string;
+    capabilities: Array<"text" | "streaming">;
+  }>;
+  default_model_id: string;
+};
+
+export type ChatStreamError = {
+  code: string;
+  message: string;
+  incomplete?: boolean;
+};
+
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has("Content-Type")) {
@@ -33,22 +54,103 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
   }
   const response = await fetch(path, { ...init, headers });
   if (!response.ok) {
-    let message = "The local service could not complete the request.";
-    try {
-      const body: unknown = await response.json();
-      if (
-        typeof body === "object" &&
-        body !== null &&
-        "message" in body &&
-        typeof body.message === "string"
-      ) {
-        message = body.message;
-      }
-    } catch {
-      // Keep the error generic if the local API did not return JSON.
-    }
-    throw new Error(message);
+    throw new Error(await responseMessage(response));
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+async function responseMessage(response: Response): Promise<string> {
+  try {
+    const body: unknown = await response.json();
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      "message" in body &&
+      typeof body.message === "string"
+    ) {
+      return body.message;
+    }
+  } catch {
+    // Keep the error generic if the local API did not return JSON.
+  }
+  return "The local service could not complete the request.";
+}
+
+export async function streamChat(
+  conversationId: string,
+  payload: { content: string; model_id: string },
+  signal: AbortSignal,
+  handlers: {
+    onStart: () => void;
+    onDelta: (text: string) => void;
+    onComplete: (message: Message) => void;
+    onError: (error: ChatStreamError) => void;
+  },
+): Promise<void> {
+  const response = await fetch(`/api/v1/conversations/${conversationId}/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  if (!response.ok) throw new Error(await responseMessage(response));
+  if (!response.body) throw new Error("Streaming is not supported by this browser.");
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  let receivedStart = false;
+  let receivedComplete = false;
+  let receivedError = false;
+
+  function dispatch(block: string): void {
+    let eventName = "message";
+    const data: string[] = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) eventName = line.slice(6).trim();
+      if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+    }
+    if (!data.length) return;
+    const parsed: unknown = JSON.parse(data.join("\n"));
+    if (eventName === "start" && !receivedStart) {
+      receivedStart = true;
+      handlers.onStart();
+    } else if (eventName === "delta" && typeof parsed === "object" && parsed !== null && "text" in parsed) {
+      if (typeof parsed.text === "string") handlers.onDelta(parsed.text);
+    } else if (
+      eventName === "completed" &&
+      typeof parsed === "object" &&
+      parsed !== null &&
+      "message" in parsed
+    ) {
+      receivedComplete = true;
+      handlers.onComplete(parsed.message as Message);
+    } else if (eventName === "error" && typeof parsed === "object" && parsed !== null) {
+      receivedError = true;
+      handlers.onError(parsed as ChatStreamError);
+    }
+  }
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      pending += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+      const blocks = pending.split("\n\n");
+      pending = blocks.pop() ?? "";
+      for (const block of blocks) dispatch(block);
+      if (done) break;
+    }
+    if (pending.trim()) dispatch(pending);
+    if (!signal.aborted && !receivedComplete && !receivedError) {
+      // A clean EOF without a terminal event is interrupted, never a successful answer.
+      handlers.onError({
+        code: "response_incomplete",
+        message: "The response stream ended before completion. The partial draft was not saved.",
+        incomplete: receivedStart,
+      });
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
