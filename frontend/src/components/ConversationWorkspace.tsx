@@ -1,7 +1,16 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import "../chat.css";
+import {
+  apiRequest,
+  streamChat,
+  type AppSettings,
+  type ChatConfiguration,
+  type Conversation,
+  type Message,
+  type Page,
+} from "../api";
 
-import { apiRequest, type AppSettings, type Conversation, type Message, type Page } from "../api";
-
+const MarkdownContent = lazy(() => import("./MarkdownContent"));
 const CONVERSATION_PAGE_SIZE = 20;
 const MESSAGE_PAGE_SIZE = 50;
 
@@ -13,6 +22,15 @@ export function ConversationWorkspace() {
   const [messageOffset, setMessageOffset] = useState(0);
   const [hasMoreMessages, setHasMoreMessages] = useState(false);
   const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [chatConfiguration, setChatConfiguration] = useState<ChatConfiguration | null>(null);
+  const [selectedModel, setSelectedModel] = useState("");
+  const [chatLoading, setChatLoading] = useState(true);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [streamingText, setStreamingText] = useState("");
+  const [partialDraft, setPartialDraft] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const streamController = useRef<AbortController | null>(null);
+  const chatBusyRef = useRef(false);
   const [newTitle, setNewTitle] = useState("");
   const [draftMessage, setDraftMessage] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -27,6 +45,24 @@ export function ConversationWorkspace() {
     );
     setConversations((current) => (append ? [...current, ...page.items] : page.items));
     setHasMoreConversations(page.has_more);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiRequest<ChatConfiguration>("/api/v1/chat/configuration", { signal: controller.signal })
+      .then((configuration) => {
+        setChatConfiguration(configuration);
+        setSelectedModel(configuration.default_model_id);
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) {
+          setChatError(reason instanceof Error ? reason.message : "Could not check AI configuration.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setChatLoading(false);
+      });
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -79,7 +115,10 @@ export function ConversationWorkspace() {
           setError(reason instanceof Error ? reason.message : "Could not load messages.");
         }
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      streamController.current?.abort();
+    };
   }, [selectedId]);
 
   async function createConversation(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -140,24 +179,67 @@ export function ConversationWorkspace() {
     }
   }
 
-  async function addMessage(event: FormEvent<HTMLFormElement>): Promise<void> {
+  async function sendChatMessage(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (!selectedId || !draftMessage.trim()) return;
-    setWorking(true);
-    setError(null);
+    const content = draftMessage.trim();
+    if (!selectedId || !content || chatBusyRef.current || !chatConfiguration?.configured) return;
+    chatBusyRef.current = true;
+    setChatBusy(true);
+    setChatError(null);
+    setPartialDraft(false);
+    setStreamingText("");
+    const controller = new AbortController();
+    streamController.current = controller;
+    let userTurnAdded = false;
     try {
-      const saved = await apiRequest<Message>(`/api/v1/conversations/${selectedId}/messages`, {
-        method: "POST",
-        body: JSON.stringify({ role: "user", content: draftMessage.trim() }),
-      });
-      setMessages((current) => [...current, saved]);
-      setDraftMessage("");
-      await loadConversations(0, false);
+      await streamChat(
+        selectedId,
+        { content, model_id: selectedModel },
+        controller.signal,
+        {
+          onStart: () => {
+            userTurnAdded = true;
+            setMessages((current) => [
+              ...current,
+              {
+                id: `local-${Date.now()}`,
+                conversation_id: selectedId,
+                role: "user",
+                content,
+                created_at: new Date().toISOString(),
+              },
+            ]);
+            setDraftMessage("");
+          },
+          onDelta: (text) => setStreamingText((current) => current + text),
+          onComplete: (message) => {
+            setMessages((current) => [...current, message]);
+            setStreamingText("");
+            setPartialDraft(false);
+            void loadConversations(0, false);
+          },
+          onError: (streamError) => {
+            setChatError(streamError.message);
+            setPartialDraft(Boolean(streamError.incomplete));
+          },
+        },
+      );
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not save the message.");
+      if (!(reason instanceof DOMException && reason.name === "AbortError")) {
+        setChatError(reason instanceof Error ? reason.message : "The chat request failed.");
+        setPartialDraft(userTurnAdded && Boolean(streamingText));
+      }
     } finally {
-      setWorking(false);
+      chatBusyRef.current = false;
+      setChatBusy(false);
+      streamController.current = null;
     }
+  }
+
+  function stopGeneration(): void {
+    setChatError("Generation stopped. The partial assistant draft was not saved.");
+    setPartialDraft(Boolean(streamingText));
+    streamController.current?.abort();
   }
 
   async function loadOlderMessages(): Promise<void> {
@@ -319,8 +401,47 @@ export function ConversationWorkspace() {
                   <p className="eyebrow">SAVED TRANSCRIPT</p>
                   <h3>{selectedConversation.title}</h3>
                 </div>
-                <span className="storage-label">No AI responses in this phase</span>
+                <div className="chat-model-control">
+                  {chatLoading ? (
+                    <span className="storage-label" role="status">Loading chat configuration…</span>
+                  ) : chatConfiguration?.configured ? (
+                    <>
+                      <span className="chat-connection-state" role="status">
+                        Key configured · checked on send
+                      </span>
+                      <label className="model-select-label">
+                        <span>Model</span>
+                        <select
+                          aria-label="AI model"
+                          disabled={chatBusy || chatConfiguration.models.length < 2}
+                          onChange={(event) => setSelectedModel(event.target.value)}
+                          value={selectedModel}
+                        >
+                          {chatConfiguration.models.map((model) => (
+                            <option key={model.id} value={model.id}>
+                              {model.label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </>
+                  ) : (
+                    <span className="configuration-state" role="status">
+                      Provider key not configured
+                    </span>
+                  )}
+                </div>
               </div>
+              {chatError && <p className="chat-error" role="alert">{chatError}</p>}
+              {chatLoading && <p className="chat-state" role="status">Loading chat configuration…</p>}
+              {!chatLoading && !chatConfiguration && (
+                <p className="chat-state">Could not load provider settings. Retry the page after checking the local API.</p>
+              )}
+              {!chatLoading && chatConfiguration && !chatConfiguration.configured && (
+                <p className="chat-state">
+                  Add <code>OPENAI_API_KEY</code> to the backend environment to enable streaming chat. The key is never sent to the browser.
+                </p>
+              )}
               <div className="message-list" aria-live="polite">
                 {hasMoreMessages && (
                   <button className="text-button load-more" disabled={working} onClick={() => void loadOlderMessages()} type="button">
@@ -332,27 +453,72 @@ export function ConversationWorkspace() {
                 )}
                 {messages.map((message) => (
                   <article className="message-item" key={message.id}>
-                    <p className="message-role">{message.role === "user" ? "You" : "Assistant · stored record"}</p>
-                    <p className="message-content">{message.content}</p>
+                    <div className="message-item-heading">
+                      <p className="message-role">{message.role === "user" ? "You" : "JARVIS"}</p>
+                      {message.role === "assistant" && (
+                        <button
+                          className="text-button"
+                          onClick={() => void navigator.clipboard.writeText(message.content)}
+                          type="button"
+                        >
+                          Copy
+                        </button>
+                      )}
+                    </div>
+                    {message.role === "assistant" ? (
+                      <div className="message-content markdown-content">
+                        <Suspense fallback={<span>Rendering formatted response…</span>}>
+                          <MarkdownContent content={message.content} />
+                        </Suspense>
+                      </div>
+                    ) : (
+                      <p className="message-content">{message.content}</p>
+                    )}
+                    {message.model_id && (
+                      <p className="message-metadata">
+                        {message.model_id}
+                        {message.input_tokens != null && message.output_tokens != null &&
+                          ` · ${message.input_tokens} input / ${message.output_tokens} output tokens`}
+                      </p>
+                    )}
                     <time dateTime={message.created_at}>{new Date(message.created_at).toLocaleString()}</time>
                   </article>
                 ))}
+                {streamingText && (
+                  <article className="message-item message-item--streaming" aria-label="Assistant response in progress">
+                    <p className="message-role">JARVIS · {partialDraft ? "incomplete draft, not saved" : "generating"}</p>
+                    <div className="message-content markdown-content">
+                      <Suspense fallback={<span>Rendering formatted response…</span>}>
+                        <MarkdownContent content={streamingText} />
+                      </Suspense>
+                    </div>
+                  </article>
+                )}
               </div>
-              <form className="message-form" onSubmit={(event) => void addMessage(event)}>
-                <label className="sr-only" htmlFor="message-content">Save a message</label>
+              <form className="message-form" onSubmit={(event) => void sendChatMessage(event)}>
+                <label className="sr-only" htmlFor="message-content">Message JARVIS</label>
                 <textarea
                   id="message-content"
+                  disabled={chatBusy}
                   maxLength={20_000}
                   onChange={(event) => setDraftMessage(event.target.value)}
-                  placeholder="Write a message to save locally…"
+                  placeholder={chatConfiguration?.configured ? "Ask JARVIS anything…" : "Configure a provider to start a chat…"}
                   rows={3}
                   value={draftMessage}
                 />
                 <div className="message-form-footer">
-                  <span>Stored locally · no model is called</span>
-                  <button className="primary-button" disabled={working || !draftMessage.trim()} type="submit">
-                    Save message
-                  </button>
+                  <span>{chatBusy ? "Generating a response…" : "Chat history is stored locally on this device."}</span>
+                  {chatBusy ? (
+                    <button className="stop-button" onClick={stopGeneration} type="button">Stop generating</button>
+                  ) : (
+                    <button
+                      className="primary-button"
+                      disabled={working || chatLoading || !chatConfiguration?.configured || !draftMessage.trim()}
+                      type="submit"
+                    >
+                      Send message
+                    </button>
+                  )}
                 </div>
               </form>
             </>

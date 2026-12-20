@@ -1,18 +1,20 @@
 # J.A.R.V.I.S.
 
-An API-first, local-first personal assistant foundation. Intensive inference is reserved for later, explicitly configured cloud-provider integration; the local application owns its UI, persistence, permissions, and orchestration.
+An API-first, local-first personal assistant foundation. The local application owns its UI, conversation history, policy and orchestration; model generation is an optional server-side provider integration.
 
-> **Current status:** Phases 00 and 01 are complete. Phase 02 adds local SQLite conversation/settings persistence. Phase 03 and later are not started. The available Arena runner is not confirmed to be the user's laptop.
+> **Current status:** Phases 00–03 are implemented. Phase 03 was validated with deterministic fake-provider tests, but a live OpenAI request was not made: no API key is configured and no live/paid request was authorized. Do not proceed to Phase 04 without separate approval.
 
 ## Current capabilities
 
-- FastAPI local API with health, conversation/message CRUD, and non-secret settings endpoints.
-- SQLite persistence managed through SQLAlchemy and Alembic migrations.
-- React/Vite/TypeScript/Tailwind interface for saved conversations, messages, rename/delete, and delete-confirmation preference.
-- Same-origin Vite `/api` proxy and loopback-only backend/frontend development servers.
-- UTC timestamps, bounded pagination, transactional updates, foreign-key cascades, safe database errors, and a local SQLite backup-preparation command.
-- Common credential-like strings are blocked from conversation titles/messages; settings accept only an explicit non-secret whitelist.
-- No AI/provider integration, generated assistant replies, tools, project workspaces, or later-phase features.
+- FastAPI local API with health, conversation/message persistence, non-secret settings and normalized provider configuration/chat endpoints.
+- SQLite persistence managed through SQLAlchemy and Alembic migrations, including completed assistant responses and available token usage.
+- React/Vite/TypeScript/Tailwind interface for saved conversations, streamed assistant replies, model selector, Markdown/code rendering, copy and stop controls, plus persisted history/preferences.
+- One official OpenAI Python SDK adapter using Responses streaming behind a provider-neutral application contract. Chat key and model allowlist remain backend-side.
+- Same-origin Vite `/api` proxy and loopback-only local API/frontend development servers.
+- Bounded latest-30-turn / 60,000-character context, 4,096-token output cap, a single transient retry before any output, normalized errors, and persistence only after confirmed completion. Partial/incomplete assistant output is not persisted.
+- Common credential-like strings are blocked from conversation titles/messages; settings accept only an explicit non-secret whitelist. This is best-effort screening, not a secret manager.
+
+Live provider credentials, entitlement, quotas, actual network behavior, and cost have not been verified. A live call can incur charges and sends conversation context to the provider. Review current privacy/price and explicitly authorize before enabling live requests.
 
 The authoritative product specification is [`JARVIS_Master_Architecture_and_Development_Plan.docx`](JARVIS_Master_Architecture_and_Development_Plan.docx). For continuity, start with [`AGENTS.md`](AGENTS.md), [`docs/CURRENT_PHASE.md`](docs/CURRENT_PHASE.md), and [`docs/PROGRESS.md`](docs/PROGRESS.md).
 
@@ -27,7 +29,8 @@ The authoritative product specification is [`JARVIS_Master_Architecture_and_Deve
 
 1. Install Python/uv and Node.js/npm.
 2. Optionally copy `.env.example` to `.env`. Set `JARVIS_DATA_DIR` if you want to override the platform's per-user local-data directory. Never point it at a shared/network folder.
-3. Start the API from `backend/`:
+3. Optional live provider configuration: set `OPENAI_API_KEY` only in the backend process environment or ignored backend `.env`. Optional `JARVIS_OPENAI_MODEL` chooses the default; `JARVIS_OPENAI_MODELS` is a JSON list of allowed model IDs. Do not put provider credentials in frontend env files, chat messages, API request bodies, source control, or chat. The frontend only receives whether a key is configured plus the allowed model names. Live calls may cost money and transmit the bounded conversation context to OpenAI.
+4. Start the API from `backend/`:
 
    ```bash
    uv sync --locked --all-groups
@@ -35,7 +38,7 @@ The authoritative product specification is [`JARVIS_Master_Architecture_and_Deve
    ```
 
    The server automatically applies committed Alembic migrations before serving requests. To initialize or upgrade explicitly from `backend/`, run `uv run alembic upgrade head`.
-4. In another terminal, start the frontend:
+5. In another terminal, start the frontend:
 
    ```bash
    cd frontend
@@ -43,7 +46,9 @@ The authoritative product specification is [`JARVIS_Master_Architecture_and_Deve
    npm run dev
    ```
 
-5. Open the local Vite URL printed by the command (normally `http://127.0.0.1:5173`). The browser uses the same-origin `/api` proxy. Direct API health check: `http://127.0.0.1:8000/api/v1/health`.
+6. Open the local Vite URL printed by the command (normally `http://127.0.0.1:5173`). The browser uses the same-origin `/api` proxy. Direct API health check: `http://127.0.0.1:8000/api/v1/health`.
+
+Without a key, persisted conversations remain usable and chat displays a clear provider configuration notice. The configuration endpoint never returns secret material.
 
 ## Database location and protection
 
@@ -51,7 +56,7 @@ Default file: `jarvis.sqlite3` under the user's application-data directory:
 
 - Linux: `$XDG_DATA_HOME/jarvis` or `~/.local/share/jarvis`.
 - macOS: `~/Library/Application Support/JARVIS`.
-- Windows: `%LOCALAPPDATA%\JARVIS`.
+- Windows: `%LOCALAPPDATA%\\JARVIS`.
 
 Override the directory with `JARVIS_DATA_DIR`. The application creates it with restrictive owner-only permissions where supported and applies owner-only mode to the database file on POSIX. SQLite storage is **not encrypted at rest**; use OS disk encryption and protect the account. The database, backups, logs, `.env`, and personal workspaces are excluded from Git. Do not expose the local backend to a LAN/public network.
 
@@ -65,7 +70,7 @@ uv run alembic current
 uv run python -m app.backup
 ```
 
-Backup preparation uses SQLite's online backup API to write an integrity-checked, atomically published copy under `<JARVIS_DATA_DIR>/backups/`. It is a local copy only; it is not encrypted, remotely replicated, retained/rotated, or proof of successful restore. Keep any backup as private as the source database. Restore automation is out of Phase 02 scope.
+Backup preparation uses SQLite's online backup API to write an integrity-checked, atomically published copy under `<JARVIS_DATA_DIR>/backups/`. It is a local copy only; it is not encrypted, remotely replicated, retained/rotated, or proof of successful restore. Keep any backup as private as the source database. Restore automation is out of Phase 03 scope.
 
 ## Validation commands
 
@@ -85,11 +90,12 @@ npm run typecheck
 npm run build
 ```
 
-See [`docs/TESTING.md`](docs/TESTING.md) for the actual Phase 02 results and environment limitation.
+See [`docs/TESTING.md`](docs/TESTING.md) and [`docs/PHASE_03_COMPLETION_REPORT.md`](docs/PHASE_03_COMPLETION_REPORT.md) for actual results and known limits.
 
 ## Project state
 
 - Phase 00: Research and Technical Validation — complete.
 - Phase 01: Foundation and Repository Setup — complete.
-- Phase 02: Database and Persistence — implementation and validation documented in [`docs/PHASE_02_COMPLETION_REPORT.md`](docs/PHASE_02_COMPLETION_REPORT.md); do not proceed to Phase 03 without separate approval.
-- See [`docs/CURRENT_PHASE.md`](docs/CURRENT_PHASE.md), [`docs/PROGRESS.md`](docs/PROGRESS.md), and [`docs/KNOWN_ISSUES.md`](docs/KNOWN_ISSUES.md) for current status and limitations.
+- Phase 02: Database and Persistence — complete; see [`docs/PHASE_02_COMPLETION_REPORT.md`](docs/PHASE_02_COMPLETION_REPORT.md).
+- Phase 03: AI Provider and Chat Engine — implemented and offline-validated with fake provider; live OpenAI interaction unverified. See [`docs/PHASE_03_COMPLETION_REPORT.md`](docs/PHASE_03_COMPLETION_REPORT.md).
+- Phase 04 and later — not started. Do not proceed without separate approval.

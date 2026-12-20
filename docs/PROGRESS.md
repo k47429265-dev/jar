@@ -2,63 +2,42 @@
 
 **Last updated:** 2026-12-20
 **Branch:** `arena/fe383269-jar`
-**Current phase:** Phase 02 complete in the available Arena runner. See [`PHASE_02_COMPLETION_REPORT.md`](PHASE_02_COMPLETION_REPORT.md). Phase 03 has not started and requires separate approval.
+**Current phase:** Phase 03 implementation is offline-validated with a fake provider. Live provider access is unverified (no key configured, no live call authorized). Stop before Phase 04; separate approval is required.
 
-## Phase 00 — Research and Technical Validation
+## Phases 00–02
 
-### Completed
+Phases 00–02 are complete within their documented scope. Their original implementation details and validation records remain in [`PHASE_01_COMPLETION_REPORT.md`](PHASE_01_COMPLETION_REPORT.md), [`PHASE_02_COMPLETION_REPORT.md`](PHASE_02_COMPLETION_REPORT.md), and [`TESTING.md`](TESTING.md).
 
-- Read the master `.docx` specification and inspected the original repository and runner.
-- Recorded the runner hardware/runtime without claiming it is the user's laptop.
-- Researched official framework/provider/model/sandbox documentation and package release metadata.
-- Proposed the local-first/API-first architecture, stack and provider/cost/privacy baseline.
-- No live provider/account/sandbox/paid operation was used.
-
-## Phase 01 — Foundation and Repository Setup
-
-### Completed
-
-- Locked Python and npm project dependencies; built the FastAPI and React/Vite/TypeScript/Tailwind foundations.
-- Added validated configuration, redacting JSON logging, health route, loopback configuration, same-origin proxy and basic error handling.
-- Phase 01 runner validation recorded in `docs/PHASE_01_COMPLETION_REPORT.md` and `docs/TESTING.md`.
-
-## Phase 02 — Database and Persistence
+## Phase 03 — AI Provider and Chat Engine
 
 ### Implemented
 
-- SQLAlchemy 2.1.10 / Alembic 1.20.1 are exactly pinned in `backend/pyproject.toml` and `backend/uv.lock`.
-- `Database` builds only a local file-backed SQLite engine, creates the user-data directory at migration time, sets foreign-key enforcement/busy timeout, and applies owner-only database-file permissions on POSIX where supported.
-- Alembic revision `20261220_0001` creates a seeded singleton application-settings record, conversations and child messages, with checks, timestamps, chronology indexes and `ON DELETE CASCADE`.
-- Repository Protocol contracts and SQLAlchemy adapters are separate from transactional application services and FastAPI route/schema concerns.
-- API supports conversation create/list/detail/rename/delete; message create/list; settings GET/PATCH; bounded pagination and safe error envelopes.
-- UI lists, creates, opens, renames, deletes and paginates conversations; persists/view messages; reads/updates delete-confirmation preference. UI clearly states no AI response is generated.
-- Backup preparation creates an atomic integrity-checked SQLite copy under the app data directory; no restore/retention/encryption feature is claimed.
-- Common credential-like values are rejected in conversation titles/messages; settings accept only safe whitelisted preferences. This is heuristic, not a secret manager.
+- Added provider-neutral immutable message/turn, delta, completion, usage, and normalized error contracts in `backend/app/chat.py`; included a deterministic fake provider for tests.
+- Added official OpenAI SDK 3.74.1 with async Responses API streaming in an isolated adapter. `store: false`, bounded 4,096-token output, and a two-attempt maximum are used. Transient connection/timeout/5xx failures retry only before any text is emitted; cancellation and post-output failure are not retried.
+- Added server-side key/config selection. `OPENAI_API_KEY` is read only by backend settings. `GET /api/v1/chat/configuration` returns readiness, model IDs and labels only; it does not return key material.
+- Added normalized request schema, latest 30-message context with a 60,000-character cap, SSE start/delta/completed/error events, safe errors, and cancellation when the stream closes.
+- User messages are saved before provider invocation. Assistant messages are stored only after confirmed completion, with selected model and nullable input/output tokens. Partial/incomplete assistant text is not persisted, and the UI explains that.
+- Added Alembic revision `20261220_0002_chat_metadata.py` with nullable model/token usage columns; previous message rows remain valid.
+- Added React chat/model selector, streamed updates, stop-generation control, Markdown/code highlighting, copy control, no-provider/loading/error state, and ref-based duplicate-submit prevention.
+- Added backend fake-provider and adapter tests plus frontend streamed-chat/configuration tests. See the Phase 03 completion report for final executed commands and limits.
 
-### Validation performed
+### Validation recorded so far
 
-- `uv sync --locked --all-groups`: passed.
-- `uv run --locked ruff check app migrations tests`: passed.
-- `uv run --locked ruff format --check app migrations tests`: passed.
-- `uv run --locked pytest`: **21 passed** (including all Phase 01 backend tests).
-- `npm ci --ignore-scripts --no-audit --no-fund`: clean install passed (104 packages).
-- `npm test`: **5 passed** (3 test files, including existing Phase 01 UI/error-boundary coverage).
-- `npm run typecheck`: passed.
-- `npm run build`: passed; Vite 8.4.4 generated 19 modules, JS 230.12 kB / 71.57 kB gzip and CSS 12.35 kB / 3.62 kB gzip.
-- Isolated migrations: empty `alembic upgrade head`, `alembic current`, `alembic check` (no new operations), `alembic downgrade base`, repeat upgrade and schema/settings seed inspection passed.
-- Persistence/backup suite verified restart/reconnection, pagination, transaction rollback, safe database errors, credential rejection, and backup integrity.
-- Real local Vite-proxy/Uvicorn smoke test: conversation/message/settings survived a complete backend restart using temporary app data; processes/data were cleaned up.
-- Repository whitespace and documentation local-link checks passed.
+- Backend: **32 passed** (21 existing Phase 01/02 + 11 chat/provider tests); Ruff checks and format check passed.
+- Frontend: **8 passed** (4 files); TypeScript typecheck and production build passed.
+- OpenAI live integration: not exercised; no API key was configured and no paid/live request was made.
+- Final clean locked sync, production build, isolated migration lifecycle and backup CLI passed. No real OpenAI call or live Vite-to-Uvicorn streaming smoke was run. TestClient HTTP/SSE coverage uses a fake provider.
 
-## Validation limits / unresolved items
+## Validation limitations
 
-Runner: Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8. Python 3.14.11 acquisition failed due the runner's GitHub certificate-trust issue and TLS verification was not bypassed. Node 24 LTS and the user's laptop are not verified. SQLite storage/backups are not encrypted. Pattern-based credential filtering is best effort; backup restore/retention are not implemented. See `docs/KNOWN_ISSUES.md`.
+Arena runner is Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8; it is not confirmed to be the user's laptop. Python 3.14.11 acquisition previously failed due an untrusted GitHub certificate chain; TLS verification was not bypassed. Node 24 and the target device remain unverified. Live provider key/account/entitlement/region/quota/network behavior and live pricing are not verified. SQLite database/backups remain unencrypted; common credential filtering is best effort. See `KNOWN_ISSUES.md`.
 
 ## Phase ledger
 
 | Phase | Name | Status |
 |---:|---|---|
 | 00 | Research and Technical Validation | Complete |
-| 01 | Foundation and Repository Setup | Complete (Phase 01 validation report available) |
-| 02 | Database and Persistence | Complete on the documented Arena runner; user device/runtime compatibility remains unverified |
-| 03–20 | Per master specification | Not started; Phase 03 requires separate user approval |
+| 01 | Foundation and Repository Setup | Complete on documented runner |
+| 02 | Database and Persistence | Complete on documented runner |
+| 03 | AI Provider and Chat Engine | Implemented and fake-provider validated; live-provider acceptance not verified without configured key/authorization |
+| 04–20 | Per master specification | Not started; Phase 04 requires separate user approval |

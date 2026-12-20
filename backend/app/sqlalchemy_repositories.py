@@ -54,12 +54,24 @@ class SqlAlchemyMessageRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def add(self, conversation: Conversation, *, role: str, content: str) -> Message:
+    def add(
+        self,
+        conversation: Conversation,
+        *,
+        role: str,
+        content: str,
+        model_id: str | None = None,
+        input_tokens: int | None = None,
+        output_tokens: int | None = None,
+    ) -> Message:
         message = Message(
             id=str(uuid4()),
             conversation_id=conversation.id,
             role=role,
             content=content,
+            model_id=model_id,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
         )
         conversation.updated_at = datetime.now(UTC)
         self.session.add(message)
@@ -79,6 +91,18 @@ class SqlAlchemyMessageRepository:
             )
         )
         return rows[:limit], len(rows) > limit
+
+    def list_recent(self, conversation_id: UUID, limit: int) -> list[Message]:
+        """Return the newest bounded context in chronological display order."""
+        newest_first = list(
+            self.session.scalars(
+                select(Message)
+                .where(Message.conversation_id == str(conversation_id))
+                .order_by(desc(Message.created_at), desc(Message.id))
+                .limit(limit)
+            )
+        )
+        return list(reversed(newest_first))
 
 
 class SqlAlchemySettingsRepository:

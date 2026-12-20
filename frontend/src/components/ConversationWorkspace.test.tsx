@@ -7,7 +7,7 @@ function response(payload: unknown, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => payload };
 }
 
-function createPersistenceMock() {
+function createPersistenceMock(configured = true, failChat = false) {
   const conversations = [
     {
       id: "conversation-1",
@@ -16,7 +16,7 @@ function createPersistenceMock() {
       updated_at: "2026-12-20T00:00:00+00:00",
     },
   ];
-  const messages: Record<string, Array<Record<string, string>>> = {
+  const messages: Record<string, Array<Record<string, string | number>>> = {
     "conversation-1": [
       {
         id: "message-1",
@@ -36,6 +36,68 @@ function createPersistenceMock() {
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     const conversationPath = url.pathname.match(/^\/api\/v1\/conversations\/([^/]+)(?:\/messages)?$/);
 
+    if (url.pathname === "/api/v1/chat/configuration" && method === "GET") {
+      return response({
+        configured,
+        provider: "openai",
+        default_model_id: "gpt-6-luna",
+        models: [
+          { id: "gpt-6-luna", provider: "openai", label: "gpt-6-luna", capabilities: ["text", "streaming"] },
+          { id: "gpt-6.1-terra", provider: "openai", label: "gpt-6.1-terra", capabilities: ["text", "streaming"] },
+        ],
+      });
+    }
+    if (url.pathname.endsWith("/chat") && method === "POST") {
+      sequence += 1;
+      const userMessage = {
+        id: `message-${sequence}`,
+        conversation_id: url.pathname.split("/")[4] ?? "conversation-1",
+        role: "user",
+        content: String(body.content),
+        created_at: "2026-12-20T00:04:00+00:00",
+      };
+      if (failChat) {
+        messages[userMessage.conversation_id] = [
+          ...(messages[userMessage.conversation_id] ?? []),
+          userMessage,
+        ];
+        return new Response(
+          [
+            `event: start\ndata: {"model_id":"${String(body.model_id)}"}\n\n`,
+            `event: delta\ndata: ${JSON.stringify({ text: "partial answer" })}\n\n`,
+            `event: error\ndata: ${JSON.stringify({
+              code: "provider_unavailable",
+              message: "The AI provider could not be reached.",
+              incomplete: true,
+            })}\n\n`,
+          ].join(""),
+          { status: 200, headers: { "Content-Type": "text/event-stream" } },
+        );
+      }
+      const assistantMessage = {
+        id: `message-${sequence + 1}`,
+        conversation_id: userMessage.conversation_id,
+        role: "assistant",
+        content: "Hello from JARVIS.",
+        created_at: "2026-12-20T00:04:01+00:00",
+        model_id: String(body.model_id),
+        input_tokens: 12,
+        output_tokens: 4,
+      };
+      messages[userMessage.conversation_id] = [
+        ...(messages[userMessage.conversation_id] ?? []),
+        userMessage,
+        assistantMessage,
+      ];
+      sequence += 1;
+      const events = [
+        `event: start\ndata: {"model_id":"${String(body.model_id)}"}\n\n`,
+        `event: delta\ndata: ${JSON.stringify({ text: "Hello " })}\n\n`,
+        `event: delta\ndata: ${JSON.stringify({ text: "from JARVIS." })}\n\n`,
+        `event: completed\ndata: ${JSON.stringify({ message: assistantMessage })}\n\n`,
+      ].join("");
+      return new Response(events, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    }
     if (url.pathname === "/api/v1/settings" && method === "GET") {
       return response({
         theme: "system",
@@ -113,7 +175,7 @@ afterEach(() => {
 });
 
 describe("ConversationWorkspace", () => {
-  it("opens saved messages, creates a conversation, saves a message, renames, and confirms deletion", async () => {
+  it("opens saved messages, streams chat, renames, and confirms deletion", async () => {
     const { fetchMock } = createPersistenceMock();
     vi.stubGlobal("fetch", fetchMock);
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -130,11 +192,25 @@ describe("ConversationWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "New conversation" }));
     expect(await screen.findByRole("heading", { name: "Phase two notes" })).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Save a message"), {
-      target: { value: "A saved local message" },
+    fireEvent.change(screen.getByLabelText("Message JARVIS"), {
+      target: { value: "What is new?" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save message" }));
-    expect(await screen.findByText("A saved local message")).toBeTruthy();
+    await screen.findByRole("button", { name: "Send message" });
+    const chatForm = screen.getByLabelText("Message JARVIS").closest("form");
+    if (!chatForm) throw new Error("chat form was not rendered");
+    fireEvent.submit(chatForm);
+    fireEvent.submit(chatForm);
+    expect(await screen.findByText("Hello from JARVIS.")).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/chat"))).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/conversations/conversation-2/chat",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ content: "What is new?", model_id: "gpt-6-luna" }),
+      }),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Rename Phase two notes" }));
     fireEvent.change(screen.getByLabelText("New conversation title"), {
@@ -146,6 +222,35 @@ describe("ConversationWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete Renamed notes" }));
     await waitFor(() => expect(confirm).toHaveBeenCalledWith("Delete “Renamed notes” and its messages?"));
     expect(await screen.findByRole("button", { name: "Saved conversation" })).toBeTruthy();
+  });
+
+  it("shows partial output as unsaved when the provider stream fails", async () => {
+    const { fetchMock } = createPersistenceMock(true, true);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ConversationWorkspace />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Saved conversation" }));
+    fireEvent.change(await screen.findByLabelText("Message JARVIS"), {
+      target: { value: "Try this request" },
+    });
+    const form = screen.getByLabelText("Message JARVIS").closest("form");
+    if (!form) throw new Error("chat form was not rendered");
+    fireEvent.submit(form);
+
+    expect((await screen.findByRole("alert")).textContent).toContain("The AI provider could not be reached.");
+    expect(await screen.findByText("partial answer")).toBeTruthy();
+    expect(screen.getByText(/incomplete draft, not saved/)).toBeTruthy();
+  });
+
+  it("clearly disables chat when the backend has no provider key", async () => {
+    const { fetchMock } = createPersistenceMock(false);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ConversationWorkspace />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Saved conversation" }));
+    expect(await screen.findByText("Provider key not configured")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send message" })).toHaveProperty("disabled", true);
+    expect(screen.getByText("OPENAI_API_KEY")).toBeTruthy();
   });
 
   it("persists the delete-confirmation preference", async () => {

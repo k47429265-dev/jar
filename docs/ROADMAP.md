@@ -1,13 +1,13 @@
 # JARVIS roadmap
 
-This roadmap mirrors the master specification. Implement one phase at a time, satisfy that phase's acceptance criteria, update records, and stop at its boundary. Phases 00, 01, and 02 are complete within their documented scope. Phase 03 requires separate user approval.
+This roadmap mirrors the master specification. Implement one phase at a time, satisfy that phase's acceptance criteria, update records, and stop at its boundary. Phases 00–02 are complete within their documented scope. Phase 03 is implemented and fake-provider validated; live provider acceptance remains unverified. Stop before Phase 04, which requires separate user approval.
 
 | Phase | Scope | Status / gate |
 |---:|---|---|
 | 00 | Research and technical validation | Complete: docs and proposed baseline; no app code or live integrations |
 | 01 | Foundation/reproducible backend and frontend setup | Complete on Arena Python 3.11.2 / Node 22.22.3; Python 3.14 and user's laptop unverified |
 | 02 | SQLite persistence, migrations, conversation CRUD | Complete on the documented Arena runner; see Phase 02 completion report |
-| 03 | One genuine streaming AI provider, persisted chat | Not started; API access/spend needs approval |
+| 03 | One real provider adapter, normalized streaming chat, completed-response persistence | Implemented; fake-provider validated. Live call/key/entitlement unverified; no paid request made |
 | 04 | Primary UI and design system | Not started; no nonfunctional fake navigation |
 | 05 | Typed tools, permissions and approvals | Not started |
 | 06 | Bounded durable agent runtime | Not started |

@@ -1,6 +1,6 @@
 # JARVIS architecture baseline
 
-**Status:** Phases 01 and 02 foundations implemented; future architecture remains a target design.
+**Status:** Phases 01–03 foundations and provider-neutral streaming chat are implemented; later architecture remains a target design.
 **Source of truth:** Master specification sections 3–14.
 **Updated:** 2026-12-20.
 
@@ -21,7 +21,7 @@ React + TypeScript browser UI
             ├─ API routes + Pydantic contracts
             ├─ application services / conversation and task use cases
             ├─ provider-neutral model interface
-            │    └─ initial adapter: OpenAI Responses API (proposed)
+            │    └─ initial adapter: OpenAI Responses API (implemented; live call unverified)
             ├─ bounded agent runtime / explicit state transitions
             ├─ tool registry → schema validation → policy → approval → execution
             ├─ cost reservations, usage ledger, audit events
@@ -31,7 +31,7 @@ React + TypeScript browser UI
 Later, on-demand only: isolated cloud sandbox behind a provider-neutral interface.
 ```
 
-The current implementation consists of the Phase 01 local API/config/logging/health route and web shell, plus the Phase 02 SQLite/settings/conversation/message persistence stack and its focused UI. Provider, task, tool, memory, workspace and later modules in this diagram remain targets, not existing features. Create modules only when their phase starts; do not scaffold empty future features.
+The current implementation includes Phases 01–03: local API/config/logging/health, SQLite conversation/settings/message persistence, provider-neutral chat contracts, one OpenAI Responses adapter, and streamed chat UI. Tasks, tools, permissions, memory, workspaces and later modules remain targets, not existing features. Create modules only when their phase starts; do not scaffold empty future features.
 
 ## Trust boundaries and data flow
 
@@ -51,11 +51,11 @@ The current implementation consists of the Phase 01 local API/config/logging/hea
 
 ## Provider boundary
 
-The application-level model contract should normalize request/task IDs, messages, tool schemas, optional structured response schema, output budget, privacy classification, cancellation, provider/model ID, visible content, tool calls, usage, finish reason, latency, and normalized errors. Provider-specific SDK types must not escape the adapter. The initial implementation uses one official provider SDK and model configured server-side; no competing routing layer is justified at MVP scale.
+The implemented Phase 03 contract normalizes conversation turns, text deltas, completion, token usage and provider errors. The OpenAI adapter uses the official async Responses SDK; SDK types do not escape the adapter. The backend sends up to the latest 30 turns (60,000-character cap), requests `store: false`, caps output at 4,096 tokens, and retries only a bounded transient failure before emitting text. A response is persisted only after a confirmed provider completion. Cancellation/incomplete output stays provisional and is not saved as an assistant reply. The selected model allowlist and API key remain backend configuration. The live credential/API path is not verified.
 
 ## Persistence boundary
 
-Phase 02 stores only a singleton non-secret settings row, conversations, and messages in `<user-data-dir>/jarvis.sqlite3`. SQLAlchemy 2.1.10 uses built-in pysqlite and synchronous sessions; Alembic 1.20.1 owns all schema changes. `Database` sets SQLite foreign keys and a bounded busy timeout on every connection. Repositories define persistence contracts/adapters; services perform use-case validation and transaction boundaries; FastAPI routes serialize Pydantic schemas. Conversation deletion cascades to messages. Pagination is bounded offset pagination, with indexes on update chronology and `(conversation_id, created_at, id)`. Files/artifacts, FTS, tasks, audit events and memory are not included in Phase 02. A local online-backup copy is prepared, but restore automation/verification, encryption and retention are future work.
+Phases 02–03 store a singleton non-secret settings row, conversations, and messages in `<user-data-dir>/jarvis.sqlite3`; completed assistant messages may also contain model ID and nullable input/output token counts. SQLAlchemy 2.1.10 uses built-in pysqlite and synchronous sessions; Alembic 1.20.1 owns all schema changes. `Database` sets SQLite foreign keys and a bounded busy timeout on every connection. Repositories define persistence contracts/adapters; services perform use-case validation and transaction boundaries; FastAPI routes serialize Pydantic schemas. Conversation deletion cascades to messages. Pagination is bounded offset pagination, with indexes on update chronology and `(conversation_id, created_at, id)`. Files/artifacts, FTS, tasks, audit events and memory are not included in Phase 02. A local online-backup copy is prepared, but restore automation/verification, encryption and retention are future work.
 
 ## Security invariants
 
@@ -74,6 +74,8 @@ No agent framework, multi-agent delegation, semantic/vector database, scheduler,
 
 **Phase 01:** reproducible Python/npm lockfiles, validated configuration, redacting JSON logs, `GET /api/v1/health`, minimal React shell, error boundary, Vite proxy, loopback/CORS validation, tests.
 
-**Phase 02:** platform-local SQLite path, SQLAlchemy engine/session setup, Alembic migration environment and initial schema, singleton whitelisted settings, conversation/message models, repository contracts and SQLAlchemy adapters, transactional services, versioned Pydantic API, persistence-focused UI, backup preparation, and tests.
+**Phase 02:** platform-local SQLite path, SQLAlchemy/Alembic, settings/conversation/message models, repositories/services, versioned API, persistence UI, backup preparation, and tests.
 
-**Not implemented:** provider chat, AI-generated responses, tasks/tools/permissions, workspaces/files, memory, or later roadmap modules. Phase 03 is the next gate and requires separate user approval.
+**Phase 03:** normalized provider contracts and OpenAI Responses streaming adapter, server-only key/model config, conversation-aware SSE chat, completed-only assistant persistence with usage metadata, Markdown/code frontend, and fake-provider tests. Live API usage is not verified without credentials.
+
+**Not implemented:** durable tasks, tools/permissions/approvals, workspaces/files, memory, or later roadmap modules. Stop before Phase 04; it requires separate user approval.

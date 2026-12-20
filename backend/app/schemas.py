@@ -120,6 +120,46 @@ class MessageRead(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     created_at: datetime
+    model_id: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+
+class ChatRequest(BaseModel):
+    """Normalized request to stream one provider-generated assistant response."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    content: str = Field(min_length=1, max_length=20_000)
+    model_id: str = Field(min_length=1, max_length=120)
+
+    @field_validator("content")
+    @classmethod
+    def validate_chat_content(cls, value: str) -> str:
+        content = value.strip()
+        if not content:
+            raise ValueError("Message content cannot be empty")
+        if contains_credential_like_value(content):
+            raise ValueError("Credential-like values cannot be submitted to chat")
+        return content
+
+
+class ChatModelRead(BaseModel):
+    """Safe catalog entry with supported chat capabilities, never provider credentials."""
+
+    id: str
+    provider: Literal["openai"]
+    label: str
+    capabilities: list[Literal["text", "streaming"]]
+
+
+class ChatConfigurationRead(BaseModel):
+    """Provider readiness and user-selectable model catalog."""
+
+    configured: bool
+    provider: Literal["openai"]
+    models: list[ChatModelRead]
+    default_model_id: str
 
 
 class MessagePage(BaseModel):

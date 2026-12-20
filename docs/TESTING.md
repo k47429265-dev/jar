@@ -1,43 +1,41 @@
 # Testing and quality strategy
 
-**Updated:** 2026-12-20. Results below reflect actual Phase 02 execution in the Arena Debian 12 container, not the user's laptop.
+**Updated:** 2026-12-20. Results below are from the Arena Debian 12 container (Python 3.11.2, Node 22.22.3/npm 10.9.8), not the user's laptop. Provider behavior was tested only through fakes; no live API calls were made.
 
-## Phase 02 commands and actual results
+## Phase 03 final validation
 
-| Command / check | Result |
+| Command / check | Actual result |
 |---|---|
-| `uv add 'sqlalchemy==2.1.10' 'alembic==1.20.1'` | Passed; exact pins resolved/installed and `backend/uv.lock` regenerated |
-| `uv sync --locked --all-groups` | Passed on Python 3.11.2; checked locked environment |
-| `uv run --locked ruff check app migrations tests` | Passed |
-| `uv run --locked ruff format --check app migrations tests` | Passed; all 18 Python files formatted |
-| `uv run --locked pytest` | **21 passed**; includes the six Phase 01 backend tests and Phase 02 API, migration, model, transaction, persistence, safety and backup tests |
-| `npm ci --ignore-scripts --no-audit --no-fund` | Passed as a clean frontend install; 104 packages added |
-| `npm test` | **5 passed** in 3 test files, including Phase 01 shell/error-boundary coverage and Phase 02 conversation UI workflows |
+| `uv sync --locked --all-groups` | Passed with uv 0.14.0 / Python 3.11.2; lock resolved 35 packages, checked 32 installed packages |
+| `uv run --locked pytest -q` | **32 passed**; includes all 21 existing Phase 01/02 tests plus 11 new provider/chat tests |
+| `uv run --locked ruff check app migrations tests` | Passed: all checks passed |
+| `uv run --locked ruff format --check app migrations tests` | Passed: 22 files already formatted |
+| `npm ci --ignore-scripts --no-audit --no-fund` | Passed; clean frontend install added 185 packages |
+| `npm test` | **8 passed** in 4 test files |
 | `npm run typecheck` | Passed (`tsc -b --pretty false`) |
-| `npm run build` | Passed; Vite 8.4.4 emitted 19 modules, JS 230.12 kB / 71.57 kB gzip, CSS 12.35 kB / 3.62 kB gzip |
-| Migration lifecycle in an isolated `JARVIS_DATA_DIR` | Passed: `alembic upgrade head`, `alembic current` = `20261220_0001 (head)`, `alembic check` = “No new upgrade operations detected”, `alembic downgrade base`, repeat upgrade, schema inspection and seeded settings verification |
-| Backup CLI in an isolated data directory | Passed: `uv run --locked python -m app.backup` created an integrity-checked backup beneath `backups/` |
-| Real HTTP Vite proxy/restart smoke | Passed: live Vite proxied to Uvicorn; created conversation/message, changed setting, stopped/restarted backend and retrieved all persisted values from the same isolated SQLite file. Services and temporary data were cleaned up. |
-| Markdown/local links and `git diff --check` | Passed |
+| `npm run build` | Passed on Vite 8.4.4; 382 modules. Main JS 236.88 kB / 73.89 kB gzip; lazy Markdown/highlighting chunk 283.57 kB / 84.41 kB gzip; CSS split into 14.29 kB and 1.06 kB. No chunk-size warning after lazy loading Markdown. |
+| Isolated migration lifecycle (`JARVIS_DATA_DIR=/tmp/jarvis-phase03-migration`) | Passed: upgrade head, current=`20261220_0002 (head)`, Alembic check “No new upgrade operations detected”, downgrade base, and fresh upgrade head again |
+| Backup CLI with an isolated fresh data dir | First invocation correctly returned “database does not exist yet”; after initializing migrations, `python -m app.backup` succeeded and created an integrity-checked backup under `/tmp/jarvis-phase03-backup/backups/` |
+| Backend HTTP/SSE fake-provider tests | Passed within the 32 pytest suite: successful streamed completion, context, assistant persistence/usage, incomplete response, missing key, model allowlist, secret-safe errors, retry, auth normalization and cancellation |
+| Frontend fake-stream interaction tests | Passed within the 8 Vitest tests: configured chat, duplicate-submit guard, incomplete/unsaved partial UI, disabled/no-key state, and preserved persistence workflows |
+| Live provider / real key / paid request | **Not run**. `OPENAI_API_KEY` is absent; no provider account, billing or live request was used. |
+| Real Vite-to-Uvicorn streaming smoke in this phase | Not run. Phase 03 SSE route was exercised through FastAPI TestClient with the fake provider. Earlier Phase 02 local proxy/restart smoke is historical and not counted as a Phase 03 run. |
 
 ### Backend coverage
 
-- Retained Phase 01 health response, allowed/denied CORS and origin validation tests, logging redaction and JSON formatter tests.
-- Empty-file migration, Alembic version/table/settings seed, FK cascade/indexes, SQLite PRAGMA configuration and POSIX database permissions.
-- Conversation create/list/detail/rename/delete; cascade delete; message create/list/role/content persistence; UTC metadata; list/message pagination bounds and `has_more`.
-- Reopened database after dispose/reconnect and verified conversation, message and settings survival.
-- Settings default/update/persistence and rejection of unsupported credential fields.
-- Rejection of credential-like titles/messages without echo/storage.
-- Transaction rollback for failed conversation and settings changes.
-- Safe `503` database error without internal file/path details.
-- Backup file integrity/content/private mode; SQLite-only and non-symlink path validation.
+- All prior Phase 01 and Phase 02 API, configuration, logging, persistence, migration, transaction, backup, credential-screening and database error tests rerun and pass.
+- Provider contract/fake, model catalog safe fields, requested model allowlist, bounded latest-30-turn / 60,000-character context, normalized request schema and credential-like prompt rejection.
+- SSE delta/completed behavior and persistence of full assistant content, model ID and usage only after confirmed completion.
+- Incomplete provider stream leaves the submitted user turn but does not persist partial assistant output.
+- Adapter retry before first delta, no retry after emitted text, normalized auth error without provider details, and asyncio cancellation propagation.
+- No live OpenAI authentication/network/entitlement/cost behavior is covered by the fake suite.
 
 ### Frontend coverage
 
-- Existing health status, retry/error handling and React error boundary remain covered.
-- Persistence workflow test covers opening a stored transcript, creating a conversation, saving a local message, renaming, and confirming deletion.
-- Settings UI test covers persisting the delete-confirmation preference.
-- The UI explicitly indicates no AI/model is called and does not fabricate assistant replies.
+- Existing health/error boundary tests remain passing.
+- Existing conversation persistence workflows remain passing.
+- Streaming chat submission, selected model request, completion and copy control, one-request guard on duplicate submits, configured/unconfigured provider state, and partial answer marked “incomplete draft, not saved” on provider failure.
+- Markdown and code rendering are lazy-loaded; raw HTML is not enabled, external image loads are replaced with text, and a focused renderer test covers both safeguards.
 
 ## Migration validation commands
 
@@ -49,22 +47,15 @@ uv run --locked alembic current
 uv run --locked alembic check
 ```
 
-For tests, each pytest database uses a unique temporary file path. Migration upgrade/downgrade/re-upgrade CLI validation used a fresh temporary `JARVIS_DATA_DIR`; no repository or user database was used.
+The Phase 03 migration lifecycle above used a fresh temporary data directory, not the user's database. Tests use isolated temporary SQLite paths. Backup validation also used a temporary data directory.
 
-## Runtime limitation
+## Runtime and provider limitations
 
-The runner has Python 3.11.2 and Node 22.22.3. The project declares Python >=3.11 and tests ran on 3.11.2. Python 3.14.11 acquisition via uv failed because the runner could not validate the GitHub certificate chain; TLS verification was not disabled. Python 3.14, Node 24 LTS, and the user's laptop are not validated here.
-
-## Phase 00 checks retained
-
-- Full master specification read; repository and runner inspected.
-- SQLite FTS5 capability probe passed on runner SQLite 3.40.1 only; Phase 02 does not use FTS5.
-- Package versions/peer constraints checked before dependency selection.
-- No provider integration, API call, account, sandbox or paid service was used.
+Python 3.14.11 acquisition via uv previously failed because the runner did not trust the GitHub Python-build-standalone certificate chain; TLS verification was not bypassed. Python 3.14, Node 24 LTS, and the user's laptop are not verified here. There is no API key configured. Current model listing/pricing/docs are point-in-time research, not an entitlement check or guaranteed quote. API content is sent to the provider only after a key is configured and user-initiated chat occurs; `store: false` is not a zero-retention guarantee. Local SQLite and backups are not encrypted at rest.
 
 ## Later-phase validation plan
 
-- **03:** Fake provider tests for stream/error/cancel; optional explicitly authorized live provider test, separately labeled and bounded.
-- **05–07:** Schema rejection, permission/approval binding, audit, budget reservations, idempotency, retries and restart recovery. Routine tests use fakes.
+- **04:** design-system/accessibility and interaction checks; do not start without separate approval.
+- **05–07:** schema rejection, permission/approval binding, audit, budget reservations, idempotency, retries and restart recovery. Routine tests use fakes.
 - **08–11:** Workspace/ZIP boundaries, snapshots/restore/export; actual isolated builds/tests with bounded logs; never claim unexecuted code works.
-- **12–20:** Memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows.
+- **12–20:** memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows.

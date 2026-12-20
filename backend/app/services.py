@@ -52,9 +52,21 @@ class ConversationServiceInterface(Protocol):
 
     def add_message(self, conversation_id: UUID, *, role: str, content: str) -> Message: ...
 
+    def add_assistant_response(
+        self,
+        conversation_id: UUID,
+        *,
+        content: str,
+        model_id: str,
+        input_tokens: int | None,
+        output_tokens: int | None,
+    ) -> Message: ...
+
     def list_messages(
         self, conversation_id: UUID, limit: int, offset: int
     ) -> tuple[list[Message], bool]: ...
+
+    def list_recent_messages(self, conversation_id: UUID, limit: int) -> list[Message]: ...
 
 
 class SettingsServiceInterface(Protocol):
@@ -132,6 +144,31 @@ class ConversationService:
             message = self.messages.add(conversation, role=role, content=normalized)
         return message
 
+    def add_assistant_response(
+        self,
+        conversation_id: UUID,
+        *,
+        content: str,
+        model_id: str,
+        input_tokens: int | None,
+        output_tokens: int | None,
+    ) -> Message:
+        normalized = content.strip()
+        if not normalized or contains_credential_like_value(normalized):
+            raise UnsafeMessageError from None
+        with self.unit_of_work.begin():
+            conversation = self.conversations.get(conversation_id)
+            if conversation is None:
+                raise ConversationNotFoundError from None
+            return self.messages.add(
+                conversation,
+                role="assistant",
+                content=normalized,
+                model_id=model_id,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+
     def list_messages(
         self, conversation_id: UUID, limit: int, offset: int
     ) -> tuple[list[Message], bool]:
@@ -139,6 +176,14 @@ class ConversationService:
             if self.conversations.get(conversation_id) is None:
                 raise ConversationNotFoundError from None
             return self.messages.list_page(conversation_id, limit, offset)
+
+    def list_recent_messages(self, conversation_id: UUID, limit: int) -> list[Message]:
+        if limit < 1 or limit > 100:
+            raise ValueError("Recent message limit is outside the supported range")
+        with self.unit_of_work.begin():
+            if self.conversations.get(conversation_id) is None:
+                raise ConversationNotFoundError from None
+            return self.messages.list_recent(conversation_id, limit)
 
 
 class SettingsService:

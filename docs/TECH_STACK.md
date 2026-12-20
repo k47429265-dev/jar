@@ -1,7 +1,7 @@
 # Proposed technology stack
 
 **Snapshot checked:** 2026-12-20
-**Status:** Phase 01 baseline implemented; backend and frontend lockfiles committed. Phase 00 version research and Phase 01 install results are point-in-time; recheck before upgrades or new feature phases.
+**Status:** Phases 01–03 stack implemented and lockfiles updated. Python 3.11.2 / Node 22.22.3 runner verified; recheck upstream releases before upgrades. Live provider is not verified.
 
 ## Primary runtime matrix
 
@@ -12,18 +12,19 @@
 | API | FastAPI 0.168.3; Uvicorn 0.58.0 | Current PyPI metadata requires Python >=3.11 | Avoid optional server extras that pull in unneeded deploy services; include only what is actually used. |
 | Schemas/config | Pydantic 2.14.4; pydantic-settings 2.16.4 | Python >=3.10/3.11; FastAPI v2 guidance | Pydantic v2 only. |
 | Persistence | SQLite + SQLAlchemy 2.1.10 + Alembic 1.20.1 | Pinned and installed for Phase 02; Python >=3.11 metadata checked; SQLAlchemy SQLite dialect and Alembic migration docs reviewed | Uses built-in pysqlite, SQLAlchemy 2.x ORM, foreign-key PRAGMA per connection, bounded busy wait, and synchronous request handlers. Alembic owns schema changes. No aiosqlite or second database. FTS5 remains a later-phase runtime gate. |
-| Provider HTTP / initial provider | Official OpenAI Python SDK 3.74.1; HTTPX 0.29.0 only where direct async HTTP is needed | SDK requires Python >=3.10; use Responses API, not provider calls scattered through business code | Proposed `gpt-6-luna`; key remains backend-only; no live test yet. Avoid a second routing SDK or LiteLLM for MVP. |
+| Provider adapter | Official OpenAI Python SDK 3.74.1 | Pinned in `backend/pyproject.toml` / `uv.lock`; AsyncOpenAI Responses stream lives behind a provider-neutral contract; tests use a deterministic fake | Configurable server-side model allowlist defaults to `gpt-6-luna`; `store: false`; 4,096 output tokens; bounded retry only before output; live key/account/request not verified. No second routing SDK. |
 | Backend quality | pytest 9.2.0; Ruff 0.17.8; Starlette TestClient via `httpx2` 2.18.1 | Current PyPI metadata; current Starlette emits a deprecation warning for its legacy `httpx` test-client transport and directs users to `httpx2` | `httpx2` is a test-only dependency, not a provider transport. Add a type checker after comparing support and setup; strict annotations remain required. |
 | Frontend runtime | Node.js 24 LTS; npm from official Node distribution | Vite 8 and plugin React require Node ^20.19 or >=22.12; Vitest 5 supports Node 24 | Current workspace is Node 22.22.3, which meets the checked minimum but is not the target user's machine. |
 | UI / bundling | React + React DOM 19.3.1; Vite 8.4.4; `@vitejs/plugin-react` 6.3.1 | npm registry peer/engine metadata checked | Vite 8 plugin peer constraint verified. |
 | Frontend types / styling | TypeScript 6.0.3; Tailwind CSS 4.3.5 + `@tailwindcss/vite` 4.3.5 | Tailwind Vite peer supports Vite 5–8; TypeScript 6 official docs reviewed | TypeScript 7.x exists in registry but not selected until official docs/support mature. |
+| Frontend content rendering | React Markdown 10.1.0, rehype-highlight 7.0.2, highlight.js 11.13.0 | Locked in npm package lock; default Markdown renderer does not enable raw HTML | Assistant Markdown and code blocks are rendered safely with copy controls; avoid enabling raw HTML or unsafe plugins. |
 | Frontend tests | Vitest 5.1.2; Testing Library React 16.3.3; Playwright 1.66.1 (later E2E phase) | Vitest peer supports Vite 8/Node 24; Testing Library supports React 19 | Install browser binaries only when E2E tests are in scope. |
 | MCP | Official Python MCP SDK v2 line, defer to Phase 18 | Current SDK docs require Python >=3.11 and describe v2 as stable; it is a major-breaking revision | No package in foundation; re-verify protocol and SDK at integration phase. |
 | Sandbox | No commitment; E2B candidate for Phase 10 | Firecracker microVMs and usage-based billing described in official docs | Do not create an account or add SDK until user authorizes the cloud execution phase. |
 
 ## Later-phase candidates (do not install now)
 
-- Phase 04: React Router, TanStack Query, Lucide, shadcn/ui building blocks, React Markdown. Add per feature, not as an all-at-once dependency bundle.
+- Phase 04: React Router, TanStack Query, Lucide, shadcn/ui building blocks. Markdown dependencies were added in Phase 03 only for assistant response rendering.
 - Phase 08: CodeMirror as default lightweight editor; compare lazy-loaded Monaco only after measuring bundle/memory cost.
 - Phase 12: SQLite FTS5 first; no embedding provider or vector extension before measured retrieval need and approved spend.
 - Phase 14: browser push-to-talk and cloud speech adapters after current provider/privacy/pricing verification.

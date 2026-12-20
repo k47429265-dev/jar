@@ -79,6 +79,15 @@
 - **Rationale:** Provide the requested initial preferences without turning this phase into credential management or an arbitrary settings store.
 - **Limitations:** Pattern screening is defense in depth and cannot detect every credential. Users should not paste secrets into conversation text; Phase 02 does not implement secret storage.
 
+## ADR-0012 — Normalized OpenAI Responses streaming with completed-only assistant persistence
+
+- **Status:** Implemented in Phase 03; fake-provider validated, live provider unverified.
+- **Decision:** Keep an application-owned async provider contract and implement one adapter with the official OpenAI Python SDK Responses API. Read `OPENAI_API_KEY` only in backend configuration. Return only model allowlist/readiness metadata to the UI. Stream normalized SSE events and persist assistant text only after `response.completed`; save optional model ID and usage counts. Keep provider output provisional until completion; do not persist partial output. Use `store: false`, a 4,096 output token cap, latest 30-turn / 60,000-character context, and at most one transient retry before any output.
+- **Rationale:** Preserves the modular monolith, provider portability, bounded spend/context, cancellation, and consistent incomplete response handling. SDK and provider-specific events do not leak into frontend contracts.
+- **Alternatives:** Expose a key to the browser (rejected); persist every partial stream (rejected because incomplete text could be mistaken as a final answer); blindly retry after text (rejected due duplicate output); use a multi-provider router (unnecessary now).
+- **Consequences:** User turns survive provider failure; interrupted assistant drafts are UI-only and absent after reload. Live credential behavior, provider entitlement and charges remain unverified until an explicitly authorized user-configured test. OpenAI data retention and published prices are not guarantees of no retention/no cost; review current docs before live use.
+- **Sources checked 2026-12-20:** https://developers.openai.com/api/docs/guides/streaming-responses · https://developers.openai.com/api/docs/models/gpt-6-luna · https://developers.openai.com/api/docs/guides/your-data · https://developers.openai.com/api/docs/pricing · https://github.com/openai/openai-python
+
 ## Decision log policy
 
 Record future changes with status, context, decision, alternatives, date, trade-offs, security/cost impact, migration or rollback path, and source links. Never silently replace the selected architecture.

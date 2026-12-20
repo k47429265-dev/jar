@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -43,11 +43,22 @@ class Settings(BaseSettings):
     log_level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"] = "INFO"
     allowed_origins: list[str] = Field(default_factory=lambda: list(_DEFAULT_ORIGINS))
     data_dir: Path = Field(default_factory=default_data_dir)
+    openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
+    openai_model: str = "gpt-6-luna"
+    openai_models: list[str] = Field(default_factory=lambda: ["gpt-6-luna"])
 
     @property
     def database_path(self) -> Path:
         """Resolved SQLite file under the configured app-data directory."""
         return self.data_dir.expanduser().resolve() / "jarvis.sqlite3"
+
+    @field_validator("openai_models")
+    @classmethod
+    def validate_openai_models(cls, models: list[str]) -> list[str]:
+        normalized = list(dict.fromkeys(model.strip() for model in models if model.strip()))
+        if not normalized or any(len(model) > 120 for model in normalized):
+            raise ValueError("At least one valid OpenAI model identifier is required")
+        return normalized
 
     @field_validator("data_dir")
     @classmethod
