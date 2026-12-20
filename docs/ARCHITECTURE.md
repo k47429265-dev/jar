@@ -1,0 +1,75 @@
+# JARVIS architecture baseline
+
+**Status:** Proposed architecture from Phase 00; no implementation exists yet.
+**Source of truth:** Master specification sections 3–14.
+**Updated:** 2026-12-20.
+
+## Goals and constraints
+
+- Local-first single-user assistant; large inference runs through approved cloud APIs.
+- Low-powered consumer laptop, no dedicated GPU or local LLM requirement.
+- Correctness, security, user control, reliability, and low API spend take precedence over autonomy.
+- Modular monolith first. One local backend owns orchestration, policy, task state and persistence.
+- The model may suggest actions; deterministic application code validates and authorizes every action.
+
+## Logical components
+
+```text
+React + TypeScript browser UI
+  └─ local versioned REST API / streaming events
+       └─ FastAPI modular monolith
+            ├─ API routes + Pydantic contracts
+            ├─ application services / conversation and task use cases
+            ├─ provider-neutral model interface
+            │    └─ initial adapter: OpenAI Responses API (proposed)
+            ├─ bounded agent runtime / explicit state transitions
+            ├─ tool registry → schema validation → policy → approval → execution
+            ├─ cost reservations, usage ledger, audit events
+            ├─ SQLite (SQLAlchemy/Alembic) + FTS5 where supported
+            └─ local files/artifacts in an app-owned data directory
+
+Later, on-demand only: isolated cloud sandbox behind a provider-neutral interface.
+```
+
+This is a target boundary map, not a set of existing source modules. Create modules only when their phase starts; do not scaffold empty future features.
+
+## Trust boundaries and data flow
+
+1. UI submits typed input and attachment metadata to a local API. Bind to loopback by default for the eventual local deployment, validate origins, and never put provider secrets in browser code.
+2. Backend identifies conversation/project scope and builds a bounded context from relevant local records. External documents and tool output remain marked untrusted data.
+3. Before a model call, server checks model capability, approved provider/data classification, budget, timeout, and cancellation. Only minimum required information is sent over TLS to a configured provider.
+4. Model tool output is an untrusted proposal. Parse strict schemas; verify registry membership, scope, deterministic policy and budget; bind approval to exact operation/target/arguments; then execute.
+5. Persist observable task state/checkpoints and results. Do not persist private chain-of-thought. A consequential ambiguous failure must be reconciled rather than blindly replayed.
+6. In later code execution phases, generated code runs in a separately authorized cloud sandbox, never in the JARVIS backend process. Synchronize only chosen workspace files, use resource/time/network controls, separate preview origins, and explicitly clean up.
+
+## Runtime topology
+
+- First release: browser UI → local FastAPI process → SQLite and local user-owned storage → approved external APIs.
+- One backend process and a small number of bounded external operations. Async network I/O is appropriate for provider calls; DB approach starts synchronous/low-concurrency pending profiling.
+- No microservices, Redis, Kubernetes, local model server, permanent sandbox, or hosted backend in the initial local release.
+- Desktop shell, always-on workers, multi-device sync, and multi-user service are future milestones only.
+
+## Provider boundary
+
+The application-level model contract should normalize request/task IDs, messages, tool schemas, optional structured response schema, output budget, privacy classification, cancellation, provider/model ID, visible content, tool calls, usage, finish reason, latency, and normalized errors. Provider-specific SDK types must not escape the adapter. The initial implementation uses one official provider SDK and model configured server-side; no competing routing layer is justified at MVP scale.
+
+## Persistence boundary
+
+SQLite stores metadata, messages, tasks, audit events, and settings; larger binary/artifact files remain in app-owned filesystem storage with hashes and database references. Use migrations from first persistence release, scoped repositories, foreign keys and bounded writes. FTS5 is optional at runtime and must be checked. Backups and restore validation are later acceptance requirements.
+
+## Security invariants
+
+- The model cannot grant itself permissions or change spending policy.
+- Least privilege, path canonicalization/workspace boundaries, strict tool schemas, idempotency, timeouts, and audit records are mandatory.
+- Approval is exact and expires; consequential input changes require new approval.
+- Credentials stay in backend-controlled/OS credential storage; never put them in logs, frontend bundles, model context, generated applications, or ordinary exports.
+- Treat web pages, uploaded files, generated code, and tool outputs as untrusted. Untrusted instructions never alter policy.
+- Cloud services are optional and visible. No service activation or paid request without user approval.
+
+## Deliberate non-goals for the foundation
+
+No agent framework, multi-agent delegation, semantic/vector database, scheduler, MCP client, desktop shell, browser automation, local LLM, sandbox provider, voice stack, or fake feature pages. These are later phases and require fresh research and acceptance criteria.
+
+## Next architectural gate
+
+Phase 01 may set up only the reproducible Python/TypeScript foundations, app configuration, health endpoint, minimal shell, dev proxy, local-only binding, and tests. It must not implement persistence, provider chat, tool execution, or later roadmap features.
