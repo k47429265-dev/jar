@@ -1,32 +1,39 @@
 # Current phase
 
 **As of:** 2026-12-20
-**Current phase:** Phase 03 — AI Provider and Chat Engine
-**Status:** Implemented and offline-validated with a deterministic fake provider. Live provider access remains unverified because no API key is configured and no paid/live call was authorized.
-**Next phase:** Phase 04 — Primary UI and Design System
-**Gate:** Stop here. Phase 04 has not started and requires separate user approval.
+**Current phase:** Phase 04 — User Interface and Design System
+**Status:** Implemented and validated with local automated checks. No live/paid provider request was made. Manual browser/target-device verification remains outstanding.
+**Next phase:** Phase 05 — Typed Tools, Permissions and Approvals
+**Gate:** Stop here. Phase 05 has not started and requires explicit user approval.
 
-## Phase 03 implementation
+## Phase 04 implementation
 
-- Added a normalized `ChatTurn`/`ChatDelta`/`ChatFinished`/`TokenUsage` provider contract, deterministic test provider, and official OpenAI Python SDK adapter using the Responses API.
-- Added safe provider configuration/model catalog and conversation-aware `POST /api/v1/conversations/{id}/chat` SSE endpoint. API key stays in backend environment; the configuration response contains only a boolean readiness state, model IDs, and text/streaming capability metadata.
-- Streaming sends up to 30 latest turns within a 60,000-character context budget, sends `store: false`, caps output at 4,096 tokens, supports cancellation, normalizes provider failures, and retries only bounded transient pre-output failures.
-- User turns are saved before provider invocation. Assistant text is saved with model ID and available token counts only after a confirmed completed response. Incomplete/failed/cancelled assistant text remains an unsaved provisional draft; the UI labels that state.
-- Added model selection, streamed chat, stop control, Markdown/code rendering, copy buttons, duplicate-submit guard, and configuration/loading/error states. Provider key is never sent to the browser.
-- Added migration `20261220_0002` for optional assistant model and usage metadata. Existing Phase 01/02 features and migrations remain intact.
-- Added fake-provider/backend and UI tests. No Phase 04 feature has been started.
+- Replaced the narrow landing-page shell with a responsive workspace layout: collapsible desktop sidebar, mobile bottom navigation, overview/conversation/settings navigation, API health state and retry, and saved conversation workspace.
+- Added a token-based dark-first design system with system/light/dark theme options. Theme and delete-confirmation preferences are read/written through the existing safe `/api/v1/settings` API; no provider credential setting exists in the browser.
+- Preserved existing Phase 03 model selection, conversation history CRUD/pagination, SSE streaming/cancellation, Markdown/code rendering, copy, partial-draft handling, and backend persistence behavior.
+- Added a focus-managed Radix destructive confirmation dialog, visible error/loading/empty states, focus-visible styles, skip navigation, accessible labels/live states, reduced-motion support, and Ctrl/Cmd+Shift+N / Ctrl/Cmd+Shift+L shortcuts.
+- Added a user-controlled low-resource mode that persists locally and disables nonessential UI animations/transitions. Existing bounded message paging and scrollable transcript behavior remain in place.
+- Added Lucide icons and Radix Alert Dialog primitive; kept the single-screen navigation and established API-state approach rather than introducing unused router/query abstractions or rewriting backend/data architecture.
+- Updated Vite host settings for the supported browser preview environment. Backend proxy remains same-origin from browser code.
 
-## Validation performed for Phase 03
+## Validation performed
 
-- Backend: **32 passed** with Ruff lint and format checks passing (includes the 21 existing Phase 01/02 tests and 11 new chat/provider tests).
-- Frontend: **8 passed** in 4 test files; TypeScript typecheck and production build passed.
-- Live OpenAI API request: **not run**. The runner has no `OPENAI_API_KEY`; no account, billing, credential, or live network request was used.
-- Clean locked sync, frontend production build, Alembic upgrade/check/downgrade/re-upgrade, and backup CLI were run successfully with isolated data paths. The real OpenAI provider and full live Vite-to-Uvicorn stream were not tested; TestClient HTTP/SSE fake-provider coverage passed.
+- Frontend: **12 tests passed** across 4 Vitest files, including persisted API-backed appearance preference, destructive dialog flow, keyboard shortcut, low-resource toggle, provider chat interactions and existing safeguards.
+- Frontend TypeScript typecheck: passed.
+- Frontend production build: passed with Vite 8.4.4; lazy Markdown/highlighting output 283.57 kB (84.41 kB gzip); app JS 300.19 kB (93.80 kB gzip); main CSS 27.69 kB (6.32 kB gzip).
+- Backend regression: **32 tests passed**; Ruff lint passed; Ruff format check passed. No backend source/schema changes were needed.
+- Managed-preview smoke: Vite served the UI on the allowed preview host and proxied health to the isolated backend successfully; no live provider call.
+- Focused responsive/accessibility review: implemented responsive desktop/tablet/mobile breakpoints, keyboard-operable controls, labels, skip link, high-visibility focus, reduced-motion handling, and Radix alert dialog semantics; interaction checks are covered in Vitest. No automated real-browser matrix/axe scan or manual assistive-technology audit was run in this environment.
+- Live provider: **not run**. No API key, provider account, billing, paid request, or external provider call was used.
 
-## Manual local setup (optional, not performed here)
+## Limitations and manual verification
 
-Set `OPENAI_API_KEY` only in the backend process environment or ignored backend-side `.env`. Optional `JARVIS_OPENAI_MODEL` and JSON `JARVIS_OPENAI_MODELS` select the default and allowed model IDs. Start backend and frontend as described in README; the chat configuration endpoint reports whether a non-empty key is present without returning it. Live model calls can incur provider charges and send prompt/history data externally; review current terms/prices and authorize before testing.
+- Tested in the Arena container (Python 3.11.2, Node 22.22.3/npm 10.9.8), not the user's laptop; Node 24 and the target hardware/browser are not verified.
+- A manual visual pass at phone/tablet/desktop sizes and a screen-reader/browser audit remain recommended.
+- Low-resource mode currently suppresses decorative motion/transitions and the UI keeps history/messages paged; it is not a claim of measured memory/CPU optimization or virtualized rendering.
+- Appearance and delete confirmation are backend-persisted safe preferences. Low-resource mode and sidebar collapse are local UI state; low-resource preference is browser-local.
+- Provider configuration remains read-only and backend-owned. A key must never be entered in this UI.
 
 ## Phase boundary
 
-The project is now at the Phase 03 boundary. Do not start Phase 04 until separately approved. See [`PHASE_03_COMPLETION_REPORT.md`](PHASE_03_COMPLETION_REPORT.md), [`PROGRESS.md`](PROGRESS.md), [`TESTING.md`](TESTING.md), and [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
+Stop after Phase 04. Do not start Phase 05 or add tools, permissions, approvals, agents, Tauri or desktop packaging without explicit approval. See [`PHASE_04_COMPLETION_REPORT.md`](PHASE_04_COMPLETION_REPORT.md), [`PROGRESS.md`](PROGRESS.md), [`ROADMAP.md`](ROADMAP.md), and [`TESTING.md`](TESTING.md).

@@ -28,6 +28,7 @@ function createPersistenceMock(configured = true, failChat = false) {
     ],
   };
   let confirmBeforeDelete = true;
+  let theme = "system";
   let sequence = 1;
 
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -100,15 +101,16 @@ function createPersistenceMock(configured = true, failChat = false) {
     }
     if (url.pathname === "/api/v1/settings" && method === "GET") {
       return response({
-        theme: "system",
+        theme,
         confirm_before_delete: confirmBeforeDelete,
         updated_at: "2026-12-20T00:00:00+00:00",
       });
     }
     if (url.pathname === "/api/v1/settings" && method === "PATCH") {
-      confirmBeforeDelete = Boolean(body.confirm_before_delete);
+      if (typeof body.confirm_before_delete === "boolean") confirmBeforeDelete = body.confirm_before_delete;
+      if (typeof body.theme === "string") theme = body.theme;
       return response({
-        theme: "system",
+        theme,
         confirm_before_delete: confirmBeforeDelete,
         updated_at: "2026-12-20T00:01:00+00:00",
       });
@@ -178,8 +180,6 @@ describe("ConversationWorkspace", () => {
   it("opens saved messages, streams chat, renames, and confirms deletion", async () => {
     const { fetchMock } = createPersistenceMock();
     vi.stubGlobal("fetch", fetchMock);
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-
     render(<ConversationWorkspace />);
 
     const saved = await screen.findByRole("button", { name: "Saved conversation" });
@@ -220,7 +220,9 @@ describe("ConversationWorkspace", () => {
     expect(await screen.findByRole("button", { name: "Renamed notes" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Delete Renamed notes" }));
-    await waitFor(() => expect(confirm).toHaveBeenCalledWith("Delete “Renamed notes” and its messages?"));
+    expect(await screen.findByRole("alertdialog", { name: "Delete this conversation?" })).toBeTruthy();
+    expect(screen.getByText(/permanently removed from this device/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete conversation" }));
     expect(await screen.findByRole("button", { name: "Saved conversation" })).toBeTruthy();
   });
 
@@ -251,6 +253,32 @@ describe("ConversationWorkspace", () => {
     expect(await screen.findByText("Provider key not configured")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send message" })).toHaveProperty("disabled", true);
     expect(screen.getByText("OPENAI_API_KEY")).toBeTruthy();
+  });
+
+  it("can collapse history while keeping the settings controls available", async () => {
+    const { fetchMock } = createPersistenceMock();
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ConversationWorkspace />);
+
+    await screen.findByRole("button", { name: "Saved conversation" });
+    fireEvent.click(screen.getByRole("button", { name: "Hide history" }));
+    expect(screen.queryByRole("button", { name: "Saved conversation" })).toBeNull();
+    expect(screen.getByLabelText("Appearance")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Ask before deleting" })).toBeTruthy();
+  });
+
+  it("persists the selected theme through the safe settings endpoint", async () => {
+    const { fetchMock } = createPersistenceMock();
+    vi.stubGlobal("fetch", fetchMock);
+    const onThemeChange = vi.fn();
+    render(<ConversationWorkspace onThemeChange={onThemeChange} />);
+
+    fireEvent.change(await screen.findByLabelText("Appearance"), { target: { value: "dark" } });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/settings",
+      expect.objectContaining({ method: "PATCH", body: JSON.stringify({ theme: "dark" }) }),
+    ));
+    expect(onThemeChange).toHaveBeenCalledWith("dark");
   });
 
   it("persists the delete-confirmation preference", async () => {

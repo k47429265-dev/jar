@@ -88,6 +88,15 @@
 - **Consequences:** User turns survive provider failure; interrupted assistant drafts are UI-only and absent after reload. Live credential behavior, provider entitlement and charges remain unverified until an explicitly authorized user-configured test. OpenAI data retention and published prices are not guarantees of no retention/no cost; review current docs before live use.
 - **Sources checked 2026-12-20:** https://developers.openai.com/api/docs/guides/streaming-responses · https://developers.openai.com/api/docs/models/gpt-6-luna · https://developers.openai.com/api/docs/guides/your-data · https://developers.openai.com/api/docs/pricing · https://github.com/openai/openai-python
 
+## ADR-0013 — Phase 04 responsive single-screen UI and accessible primitives
+
+- **Status:** Implemented.
+- **Date:** 2026-12-20.
+- **Decision:** Preserve the existing React/Vite single-screen application and safe same-origin API layer. Add Lucide React for icons and Radix Alert Dialog for destructive confirmation; implement responsive navigation, design tokens, and small interaction state directly in existing components/CSS. Keep appearance and delete-confirmation in the existing whitelisted backend settings API. Store only low-resource preference in browser local storage.
+- **Rationale:** Phase 04 is one dashboard/workspace with no route-level page set, so adding React Router or TanStack Query would be unused dependency weight and a wider data-fetch refactor. CSS tokens plus a focused accessible primitive satisfy this UI scope without replacing working API/persistence behavior. Avoid generating a parallel component framework where existing custom styles already exist.
+- **Alternatives:** Adopt React Router/TanStack Query and convert all existing API state (deferred until a true multi-route/cache need); full shadcn/ui scaffold (not needed for the small existing component set); a custom destructive dialog (rejected in favor of Radix focus/keyboard semantics).
+- **Consequences:** Current page navigation scrolls to actual workspace sections; future independent screens should revisit routing. Low-resource mode disables decorative motion but is not a measured performance claim. Manual browser/accessibility QA remains outstanding.
+
 ## Decision log policy
 
 Record future changes with status, context, decision, alternatives, date, trade-offs, security/cost impact, migration or rollback path, and source links. Never silently replace the selected architecture.

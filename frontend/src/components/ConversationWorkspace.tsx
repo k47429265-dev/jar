@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import { MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Settings2, Trash2 } from "lucide-react";
 import "../chat.css";
 import {
   apiRequest,
@@ -14,7 +16,11 @@ const MarkdownContent = lazy(() => import("./MarkdownContent"));
 const CONVERSATION_PAGE_SIZE = 20;
 const MESSAGE_PAGE_SIZE = 50;
 
-export function ConversationWorkspace() {
+type ConversationWorkspaceProps = {
+  onThemeChange?: (theme: AppSettings["theme"]) => void;
+};
+
+export function ConversationWorkspace({ onThemeChange }: ConversationWorkspaceProps) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [hasMoreConversations, setHasMoreConversations] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -35,6 +41,8 @@ export function ConversationWorkspace() {
   const [draftMessage, setDraftMessage] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
+  const [historyCollapsed, setHistoryCollapsed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +87,7 @@ export function ConversationWorkspace() {
         setConversations(page.items);
         setHasMoreConversations(page.has_more);
         setSettings(appSettings);
+        onThemeChange?.(appSettings.theme);
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) {
@@ -162,9 +171,6 @@ export function ConversationWorkspace() {
   }
 
   async function deleteConversation(conversation: Conversation): Promise<void> {
-    if (settings?.confirm_before_delete && !window.confirm(`Delete “${conversation.title}” and its messages?`)) {
-      return;
-    }
     setWorking(true);
     setError(null);
     try {
@@ -176,6 +182,27 @@ export function ConversationWorkspace() {
       setError(reason instanceof Error ? reason.message : "Could not delete the conversation.");
     } finally {
       setWorking(false);
+      setDeleteTarget(null);
+    }
+  }
+
+  function requestDelete(conversation: Conversation): void {
+    if (settings?.confirm_before_delete) setDeleteTarget(conversation);
+    else void deleteConversation(conversation);
+  }
+
+  async function updateTheme(theme: AppSettings["theme"]): Promise<void> {
+    if (!settings || theme === settings.theme) return;
+    setError(null);
+    try {
+      const updated = await apiRequest<AppSettings>("/api/v1/settings", {
+        method: "PATCH",
+        body: JSON.stringify({ theme }),
+      });
+      setSettings(updated);
+      onThemeChange?.(updated.theme);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save the appearance preference.");
     }
   }
 
@@ -295,7 +322,13 @@ export function ConversationWorkspace() {
           <p className="eyebrow">LOCAL PERSISTENCE</p>
           <h2 id="conversations-title">Conversations</h2>
         </div>
-        <span className="storage-label">Saved on this device</span>
+        <div className="workspace-heading-actions">
+          <span className="storage-label">Saved on this device</span>
+          <button className="icon-button history-toggle" aria-expanded={!historyCollapsed} aria-controls="conversation-history" onClick={() => setHistoryCollapsed((value) => !value)} type="button">
+            {historyCollapsed ? <PanelLeftOpen aria-hidden="true" size={16} /> : <PanelLeftClose aria-hidden="true" size={16} />}
+            <span>{historyCollapsed ? "Show history" : "Hide history"}</span>
+          </button>
+        </div>
       </div>
 
       <form className="create-conversation-form" onSubmit={(event) => void createConversation(event)}>
@@ -308,14 +341,15 @@ export function ConversationWorkspace() {
           value={newTitle}
         />
         <button className="primary-button" disabled={working} type="submit">
-          New conversation
+          <MessageSquarePlus aria-hidden="true" size={16} /> New conversation
         </button>
       </form>
 
       {error && <p className="workspace-error" role="alert">{error}</p>}
 
-      <div className="conversation-layout">
+      <div className={`conversation-layout${historyCollapsed ? " conversation-layout--expanded" : ""}`}>
         <aside className="conversation-list" aria-label="Saved conversations">
+          <div className="conversation-history-items" id="conversation-history" hidden={historyCollapsed}>
           {loading && <p className="empty-state">Loading saved conversations…</p>}
           {!loading && conversations.length === 0 && (
             <p className="empty-state">No conversations yet. Create one to get started.</p>
@@ -366,7 +400,7 @@ export function ConversationWorkspace() {
                       aria-label={`Delete ${conversation.title}`}
                       className="text-button danger-button"
                       disabled={working}
-                      onClick={() => void deleteConversation(conversation)}
+                      onClick={() => requestDelete(conversation)}
                       type="button"
                     >
                       Delete
@@ -381,19 +415,30 @@ export function ConversationWorkspace() {
               Load more conversations
             </button>
           )}
+          </div>
           {settings && (
-            <label className="delete-preference">
-              <input
-                checked={settings.confirm_before_delete}
-                onChange={(event) => void updateConfirmBeforeDelete(event.target.checked)}
-                type="checkbox"
-              />
-              Ask before deleting
-            </label>
+            <div className="workspace-preferences" aria-label="Workspace preferences">
+              <label className="theme-preference" htmlFor="appearance-setting">
+                <span><Settings2 aria-hidden="true" size={15} /> Appearance</span>
+                <select id="appearance-setting" value={settings.theme} onChange={(event) => void updateTheme(event.target.value as AppSettings["theme"])}>
+                  <option value="system">System</option>
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                </select>
+              </label>
+              <label className="delete-preference">
+                <input
+                  checked={settings.confirm_before_delete}
+                  onChange={(event) => void updateConfirmBeforeDelete(event.target.checked)}
+                  type="checkbox"
+                />
+                Ask before deleting
+              </label>
+            </div>
           )}
         </aside>
 
-        <div className="message-panel" aria-label="Conversation messages">
+        <div className="message-panel" role="region" aria-label="Conversation messages">
           {selectedConversation ? (
             <>
               <div className="message-heading">
@@ -442,7 +487,8 @@ export function ConversationWorkspace() {
                   Add <code>OPENAI_API_KEY</code> to the backend environment to enable streaming chat. The key is never sent to the browser.
                 </p>
               )}
-              <div className="message-list" aria-live="polite">
+              <p className="sr-only" aria-live="polite">{chatBusy ? "JARVIS is generating a response." : partialDraft ? "The response is incomplete and was not saved." : ""}</p>
+              <div className="message-list">
                 {hasMoreMessages && (
                   <button className="text-button load-more" disabled={working} onClick={() => void loadOlderMessages()} type="button">
                     Load more messages
@@ -531,6 +577,24 @@ export function ConversationWorkspace() {
           )}
         </div>
       </div>
+      <AlertDialog.Root open={deleteTarget !== null} onOpenChange={(open) => { if (!open && !working) setDeleteTarget(null); }}>
+        <AlertDialog.Portal>
+          <AlertDialog.Overlay className="dialog-overlay" />
+          <AlertDialog.Content className="dialog-content">
+            <div className="dialog-icon"><Trash2 aria-hidden="true" size={20} /></div>
+            <AlertDialog.Title className="dialog-title">Delete this conversation?</AlertDialog.Title>
+            <AlertDialog.Description className="dialog-description">
+              “{deleteTarget?.title}” and its saved messages will be permanently removed from this device.
+            </AlertDialog.Description>
+            <div className="dialog-actions">
+              <AlertDialog.Cancel asChild><button className="secondary-button" disabled={working}>Keep conversation</button></AlertDialog.Cancel>
+              <button className="danger-action" disabled={working || !deleteTarget} onClick={() => { if (deleteTarget) void deleteConversation(deleteTarget); }} type="button">
+                {working ? "Deleting…" : "Delete conversation"}
+              </button>
+            </div>
+          </AlertDialog.Content>
+        </AlertDialog.Portal>
+      </AlertDialog.Root>
     </section>
   );
 }

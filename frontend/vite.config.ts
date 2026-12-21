@@ -5,7 +5,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    host: "127.0.0.1",
+    host: "0.0.0.0",
+    allowedHosts: [".e2b.app", "localhost"],
     port: 5173,
     strictPort: true,
     proxy: {
@@ -16,7 +17,8 @@ export default defineConfig({
     },
   },
   preview: {
-    host: "127.0.0.1",
+    host: "0.0.0.0",
+    allowedHosts: [".e2b.app", "localhost"],
     port: 4173,
     strictPort: true,
   },

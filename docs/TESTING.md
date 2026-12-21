@@ -2,6 +2,21 @@
 
 **Updated:** 2026-12-20. Results below are from the Arena Debian 12 container (Python 3.11.2, Node 22.22.3/npm 10.9.8), not the user's laptop. Provider behavior was tested only through fakes; no live API calls were made.
 
+## Phase 04 final validation
+
+| Command / check | Actual result |
+|---|---|
+| `npm ci --ignore-scripts --no-audit --no-fund` | Passed: clean locked install, 211 packages |
+| `npm test -- --reporter=dot` | **12 passed** in 4 Vitest files |
+| `npm run typecheck` | Passed (`tsc -b --pretty false`) |
+| `npm run build` | Passed with Vite 8.4.4; app JS 300.19 kB / 93.80 kB gzip; lazy Markdown/highlighting chunk 283.57 kB / 84.41 kB gzip; primary CSS 27.69 kB / 6.32 kB gzip |
+| `uv run --locked pytest -q` | **32 passed** backend regression tests |
+| `uv run --locked ruff check app migrations tests` | Passed: all checks passed |
+| `uv run --locked ruff format --check app migrations tests` | Passed: 22 files already formatted |
+| Focused responsive/accessibility/interaction checks | DOM tests exercise theme settings, destructive confirmation, keyboard shortcuts, low-resource mode and collapsing the sidebar/history. CSS/source review covers responsive breakpoints, focus, skip link, labels, reduced motion and scrollable bounded transcript. No automated real-browser/axe or manual screen-reader audit was run. |
+| Vite-to-local-API preview smoke | Passed: Vite served the app at the allowed `.e2b.app` preview host and proxied `/api/v1/health` to the isolated local backend, returning `{"status":"ok"}`. Backend used a fresh temporary data directory; no provider call was made. |
+| Live provider | **Not run**; no key, account, billing or paid/live request. |
+
 ## Phase 03 final validation
 
 | Command / check | Actual result |
@@ -55,7 +70,7 @@ Python 3.14.11 acquisition via uv previously failed because the runner did not t
 
 ## Later-phase validation plan
 
-- **04:** design-system/accessibility and interaction checks; do not start without separate approval.
+- **04:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release.
 - **05–07:** schema rejection, permission/approval binding, audit, budget reservations, idempotency, retries and restart recovery. Routine tests use fakes.
 - **08–11:** Workspace/ZIP boundaries, snapshots/restore/export; actual isolated builds/tests with bounded logs; never claim unexecuted code works.
 - **12–20:** memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows.

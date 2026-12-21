@@ -22,9 +22,12 @@
 | MCP | Official Python MCP SDK v2 line, defer to Phase 18 | Current SDK docs require Python >=3.11 and describe v2 as stable; it is a major-breaking revision | No package in foundation; re-verify protocol and SDK at integration phase. |
 | Sandbox | No commitment; E2B candidate for Phase 10 | Firecracker microVMs and usage-based billing described in official docs | Do not create an account or add SDK until user authorizes the cloud execution phase. |
 
+## Phase 04 frontend additions
+
+- Added Lucide React 1.94.0 and Radix Alert Dialog 1.2.6 for icons and accessible destructive confirmation. CSS design tokens and existing typed API state handle the single-screen workspace; React Router/TanStack Query were not added as unused abstractions. No generated shadcn/ui component library was needed; Radix is used as an accessible primitive.
+
 ## Later-phase candidates (do not install now)
 
-- Phase 04: React Router, TanStack Query, Lucide, shadcn/ui building blocks. Markdown dependencies were added in Phase 03 only for assistant response rendering.
 - Phase 08: CodeMirror as default lightweight editor; compare lazy-loaded Monaco only after measuring bundle/memory cost.
 - Phase 12: SQLite FTS5 first; no embedding provider or vector extension before measured retrieval need and approved spend.
 - Phase 14: browser push-to-talk and cloud speech adapters after current provider/privacy/pricing verification.
