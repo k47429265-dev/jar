@@ -37,6 +37,9 @@ function createPersistenceMock(configured = true, failChat = false, approvalEven
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
     const conversationPath = url.pathname.match(/^\/api\/v1\/conversations\/([^/]+)(?:\/messages)?$/);
 
+    if (url.pathname === "/api/v1/tasks" && method === "GET") {
+      return response({ items: [], limit: 30, offset: 0, has_more: false });
+    }
     if (url.pathname === "/api/v1/chat/configuration" && method === "GET") {
       return response({
         configured,

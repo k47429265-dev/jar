@@ -2,7 +2,7 @@
 
 An API-first, local-first personal assistant foundation. The local application owns its UI, conversation history, policy and orchestration; model generation is an optional server-side provider integration.
 
-> **Current status:** Phases 00–05 are implemented within their documented scope. Phase 05 backend/frontend tests, typecheck, build and Ruff checks pass. Structured tool dispatch uses fake providers; no live OpenAI request or paid operation was made. Manual target-device/browser/accessibility review remains outstanding. Stop after Phase 05; do not start Phase 06.
+> **Current status:** Phases 00–06 are implemented within their documented scope. Phase 06 adds a durable bounded task planner/runtime and task inspector. Backend and frontend validation passed using fake providers and controlled tools; no live OpenAI request or paid operation was made. Manual target-device/browser/accessibility review remains outstanding. Stop after Phase 06; do not start Phase 07 without explicit approval.
 
 ## Current capabilities
 
@@ -11,6 +11,8 @@ An API-first, local-first personal assistant foundation. The local application o
 - Responsive React/Vite/TypeScript/Tailwind workspace with saved conversations, streaming replies, model selection, Markdown/code rendering, copy/stop controls, dark/system/light themes, safe persisted preferences, responsive navigation, accessible delete confirmation, keyboard shortcuts, and an opt-in low-resource UI mode.
 - Official OpenAI Python SDK Responses adapter behind a provider-neutral contract, with text streaming and structured tool-call support. Chat key and model allowlist remain backend-side; live tool-schema/provider behavior is unverified.
 - Backend allowlisted tools: current date/time, constrained arithmetic, truthful unavailable project listing, approved workspace listing, bounded text-file reading and no-overwrite text-file creation. Model proposals are strict-schema validated; scope checks are backend-owned; file creation needs an expiring exact-action approval. No shell, arbitrary Python or network tool exists.
+- Durable task execution: Pydantic-validated plans of at most 12 dependency-ordered steps, explicit task/run states, checkpoints and progress history in SQLite, pause/resume/cancel, approval and clarification waits, bounded retries and repeated-action detection, restart recovery, and an evidence-based completion summary.
+- Task inspector displays persisted tasks, current operation, completed steps, visible tool errors, approvals, clarification prompts, reconciliation and progress events. Ambiguous non-read-only effects are never retried automatically.
 - Same-origin Vite `/api` proxy and local API/frontend development servers. Vite listens on all interfaces for the managed browser preview; keep the backend loopback-bound for normal local use and do not expose it to a LAN/public network.
 - Bounded latest-30-turn / 60,000-character context, 4,096-token output cap, a single transient retry before any output, normalized errors, and persistence only after confirmed completion. Partial/incomplete assistant output is not persisted.
 - Common credential-like strings are blocked from conversation titles/messages; settings accept only an explicit non-secret whitelist. This is best-effort screening, not a secret manager.
@@ -105,4 +107,5 @@ See [`docs/TESTING.md`](docs/TESTING.md) and [`docs/PHASE_03_COMPLETION_REPORT.m
 - Phase 03: AI Provider and Chat Engine — implemented and offline-validated with fake provider; live OpenAI interaction unverified. See [`docs/PHASE_03_COMPLETION_REPORT.md`](docs/PHASE_03_COMPLETION_REPORT.md).
 - Phase 04: User Interface and Design System — implemented; automated validations pass, manual target-device QA remains outstanding. See [`docs/PHASE_04_COMPLETION_REPORT.md`](docs/PHASE_04_COMPLETION_REPORT.md).
 - Phase 05: Typed Tools, Permissions and Approvals — implemented and locally validated; live provider schema behavior and Windows file operations remain unverified. See [`docs/PHASE_05_COMPLETION_REPORT.md`](docs/PHASE_05_COMPLETION_REPORT.md).
-- Phase 06 and later — not started. Stop here; do not begin Phase 06.
+- Phase 06: Agent Runtime and Task Planning — implemented and automated-validated with fake providers and controlled tools. Live planner schema acceptance/provider behavior and manual UI/accessibility QA remain unverified. See [`docs/PHASE_06_COMPLETION_REPORT.md`](docs/PHASE_06_COMPLETION_REPORT.md).
+- Phase 07 and later — not started. Stop here; do not begin Phase 07.

@@ -1,6 +1,6 @@
 # JARVIS architecture baseline
 
-**Status:** Phases 01–05 are implemented within their documented boundaries; Phases 06+ remain target architecture.
+**Status:** Phases 01–06 are implemented within their documented boundaries; Phase 07+ remains target architecture.
 **Source of truth:** Master specification sections 3–14.
 **Updated:** 2026-12-20.
 
@@ -31,7 +31,7 @@ React + TypeScript browser UI
 Later, on-demand only: isolated cloud sandbox behind a provider-neutral interface.
 ```
 
-The current implementation includes Phases 01–05: local API/config/logging/health, SQLite conversations/settings/messages plus exact-action approval and audit records, provider-neutral chat with structured tool calls, scoped local tools and a responsive workspace UI. Durable tasks, cost accounting, project/workspace management, memory and later modules remain targets. Do not treat the Phase 05 configured-directory scope as the future project workspace system.
+The current implementation includes Phases 01–06: local API/config/logging/health, SQLite conversations/settings/messages plus exact-action approval and audit records, provider-neutral chat, scoped local tools, a responsive workspace UI, and a custom durable async task state machine persisted in SQLite. Phase 06 task/run/step/checkpoint/event tables and APIs are implemented; each proposed action still uses the Phase 05 registry and permission/approval path. Cost accounting, project/workspace CRUD, memory and later modules remain targets. Do not treat the Phase 05 configured-directory scope as the future project workspace system.
 
 ## Trust boundaries and data flow
 
@@ -55,7 +55,7 @@ The provider boundary normalizes conversation turns, text deltas, completion, to
 
 ## Persistence boundary
 
-Phases 02–03 store a singleton non-secret settings row, conversations, and messages in `<user-data-dir>/jarvis.sqlite3`; completed assistant messages may also contain model ID and nullable input/output token counts. SQLAlchemy 2.1.10 uses built-in pysqlite and synchronous sessions; Alembic 1.20.1 owns all schema changes. `Database` sets SQLite foreign keys and a bounded busy timeout on every connection. Repositories define persistence contracts/adapters; services perform use-case validation and transaction boundaries; FastAPI routes serialize Pydantic schemas. Conversation deletion cascades to messages. Pagination is bounded offset pagination, with indexes on update chronology and `(conversation_id, created_at, id)`. Files/artifacts, FTS, tasks, audit events and memory were not included in Phase 02. Phase 05 adds minimal operational tool audit and approval tables only; it does not add general task/event history. A local online-backup copy is prepared, but restore automation/verification, encryption and retention are future work.
+Phases 02–03 store a singleton non-secret settings row, conversations, and messages in `<user-data-dir>/jarvis.sqlite3`; completed assistant messages may also contain model ID and nullable input/output token counts. SQLAlchemy 2.1.10 uses built-in pysqlite and synchronous sessions; Alembic 1.20.1 owns all schema changes. `Database` sets SQLite foreign keys and a bounded busy timeout on every connection. Repositories define persistence contracts/adapters; services perform use-case validation and transaction boundaries; FastAPI routes serialize Pydantic schemas. Conversation deletion cascades to messages. Pagination is bounded offset pagination, with indexes on update chronology and `(conversation_id, created_at, id)`. Files/artifacts, FTS, tasks and memory were not included in Phase 02. Phase 05 added minimal operational tool audit and approval tables. Phase 06 adds durable task/run/step/dependency/checkpoint/event tables and links task approvals to existing exact-action approval rows; task arguments are local DB data and raw tool outputs are not stored. A local online-backup copy is prepared, but restore automation/verification, encryption and retention are future work.
 
 ## Security invariants
 
@@ -82,4 +82,6 @@ No agent framework, multi-agent delegation, semantic/vector database, scheduler,
 
 **Phase 05:** central Pydantic tool registry, strict typed input/output validation, backend permissions, exact-action expiring single-use approvals, execution deadlines, validated safe results, minimal operational audit, admin-configured filesystem boundaries, current-time/calculator/truthful project-listing/approved-workspace file tools, structured OpenAI function calls, and visible chat activity/approval controls. Project management remains future scope; no live provider call was made. Windows file operations fail closed until safe native handle support exists.
 
-**Not implemented:** durable agent tasks, budgets/usage ledger, project/workspace CRUD, memory, or later roadmap modules. Stop before Phase 06 until explicitly requested.
+**Phase 06:** custom async finite-state task runtime persisted to SQLite; bounded plan, registered-tool steps and dependencies; runs, durable progress events/checkpoints; pause/resume/cancel; persisted approval and user-input waits; bounded retries and repeated-action detection; restart recovery; reconciliation for uncertain non-read-only work; task APIs and inspector. Every operation is revalidated and dispatched by the Phase 05 registry/policy/approval service. Results are verified from validated tool outcomes, and completion summaries include only verified steps. Automated checks use fake providers/controlled tools; no live provider call was made.
+
+**Not implemented:** cost/budget/usage management, model routing, project/workspace CRUD, memory, or later roadmap modules. Stop before Phase 07 pending explicit approval.

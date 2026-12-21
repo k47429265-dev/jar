@@ -2,59 +2,41 @@
 
 **Last updated:** 2026-12-20
 **Branch:** `arena/fe383269-jar`
-**Current phase:** Phase 05 — Typed Tools, Permissions and Approvals implemented and locally validated. Stop here; do not start Phase 06.
+**Current phase:** Phase 06 — Agent Runtime and Task Planning implemented and locally validated. Stop here; do not start Phase 07 without explicit approval.
 
-## Phases 00–02
+## Phases 00–05
 
-Phases 00–02 are complete within their documented scope. Their original implementation details and validation records remain in [`PHASE_01_COMPLETION_REPORT.md`](PHASE_01_COMPLETION_REPORT.md), [`PHASE_02_COMPLETION_REPORT.md`](PHASE_02_COMPLETION_REPORT.md), and [`TESTING.md`](TESTING.md).
+Phases 00–05 are implemented within their documented boundaries. Historical details and actual validation records remain in `TECH_RESEARCH.md`, `TESTING.md`, and the corresponding `PHASE_0N_COMPLETION_REPORT.md` files. Phase 03/05 live-provider behavior and manual browser/device/assistive-technology QA remain unverified.
 
-## Phase 03 — AI Provider and Chat Engine
-
-- Implemented a provider-neutral chat contract and deterministic fake provider; official OpenAI Responses streaming adapter; server-side key/model config; safe model-readiness API; bounded context/output; normalized SSE; cancellation; and completed-only assistant persistence.
-- Existing streaming UI, model selection, Markdown/code rendering, copy control and incomplete-response handling are retained.
-- Historical Phase 03 tests: 32 backend and 8 frontend passed, plus Ruff, TypeScript, build, migrations and backup checks. Live provider path remains unverified; no key or paid/live request was used. See [`PHASE_03_COMPLETION_REPORT.md`](PHASE_03_COMPLETION_REPORT.md).
-
-## Phase 04 — User Interface and Design System
+## Phase 06 — Agent Runtime and Task Planning
 
 ### Implemented
 
-- Replaced the fixed-width introductory page with a responsive dark-first workspace, overview/navigation shell, collapsible sidebar/history and mobile navigation.
-- Added system/light/dark theme preference and safe settings updates through existing backend API, preserved conversation history/chat workflows, and added loading/error/empty/provider states.
-- Added focus-managed destructive confirmation, Lucide iconography, accessible skip/focus/labels, reduced motion support, useful keyboard shortcuts and a browser-local low-resource toggle.
-- Kept the frontend browser-first; no Tauri/packaging. No fake statistics/status indicators were introduced. No backend/schema rewrite or live provider request.
-- Added `lucide-react` and Radix Alert Dialog primitives; pinned resolution in the npm lockfile.
+- Added Alembic revision `20261220_0004` with SQLite tables for agent tasks/runs, dependency-ordered steps, execution checkpoints, progress events, and nullable task/step links on existing exact-action tool approvals.
+- Added strict Pydantic task, clarification and bounded plan schemas; explicit task lifecycle and transition table; at most 12 planned steps, 24 execution iterations, two planning requests and two attempts for read-only tools.
+- Implemented a custom async state machine. Every plan step names an enabled Phase 05 tool and has its JSON arguments revalidated by the registry; permission checks and exact-action approvals happen before dispatch. No arbitrary command/code/network execution is available.
+- Added persisted progress and current-operation checkpoints, pause/resume/cancel, approval/user-input waits, task/step dependency validation, repeated-action detection, and restart recovery. Uncertain non-read-only outcomes require user reconciliation before any retry.
+- Final success requires each step to have a completed validated tool outcome and verification flag. The result summary is built from verified step summaries, not unsupported model claims.
+- Added task APIs and task-inspector UI showing saved task history, current operation, completed/pending steps, dependencies, progress events, tool errors, approval/input controls, pause/resume/cancel and reconciliation.
+- No new production dependency, agent framework, or Phase 07+ feature was added. No live/paid provider call was made.
 
 ### Validation recorded
 
-- Frontend: **12 tests passed** (4 files); TypeScript typecheck and Vite production build passed.
-- Backend regression: **32 passed**; Ruff checks and format check passed.
-- Responsive breakpoints and accessibility semantics have focused DOM interaction coverage and a source review. A real browser/device test, axe scan, and manual assistive-tech audit have not been performed.
-- Low-resource mode reduces decorative movement; it is not a claim of measured CPU/memory gains. Existing conversation/message APIs continue bounded pagination.
-- Live provider: not used. User target hardware/OS and Node 24 remain unverified.
+- Backend: **53 passed** via `.venv/bin/pytest -q`; Ruff check and format check passed.
+- Migration: isolated temporary SQLite database upgraded to `20261220_0004 (head)`; `alembic check` reported “No new upgrade operations detected.”
+- Frontend: **15 passed** in 5 Vitest files; TypeScript typecheck and Vite production build passed.
+- Tests cover multi-step execution/dependencies, cancellation, pause/resume, approval state across restart, clarification wait/resume, recovery/reconciliation, duplicate-action blocking, bounded read-only retries, visible failures, durable task/event history and invalid dependency rejection.
+- The above are local/fake-provider/controlled-tool checks. OpenAI strict plan-schema acceptance, model availability/entitlement, live request, cost and network behavior are unverified.
 
-See [`PHASE_04_COMPLETION_REPORT.md`](PHASE_04_COMPLETION_REPORT.md) and [`TESTING.md`](TESTING.md) for commands/results and limits.
+See [`PHASE_06_ARCHITECTURE_REVIEW.md`](PHASE_06_ARCHITECTURE_REVIEW.md), [`PHASE_06_COMPLETION_REPORT.md`](PHASE_06_COMPLETION_REPORT.md), and [`TESTING.md`](TESTING.md).
 
-## Phase 05 — Typed Tools, Permissions and Approvals
+## Validation limitations and security notes
 
-### Implemented
-
-- Typed strict Pydantic registry; enabled-tool discovery; backend workspace permission checks; constrained calculator, current date/time, project-list truthful-unavailable response, approved workspace listing, bounded UTF-8 text read, exclusive new-file creation.
-- Exact-action, expiring and one-use approval records plus sanitized operational audit records in migration `20261220_0003`.
-- Structured Responses function-call handling with streamed text, six-turn cap, backend-only validation/dispatch, safe result/error events, and frontend activity/result/approval controls.
-- Configured roots and scopes via `JARVIS_APPROVED_WORKSPACES`; see `.env.example` and API/security documentation. There is no project CRUD, arbitrary shell/Python, network tool or unrestricted overwrite.
-
-### Validation recorded
-
-- Backend: **43 tests passed**, Ruff lint/format passed, Alembic upgrade and `alembic check` passed.
-- Frontend: **13 tests passed**, typecheck and production build passed; `git diff --check` passed.
-- Fake-provider tool integration and mocked Responses event parsing passed. No live provider schema/entitlement or paid request.
-- Windows file operations fail closed; local API remains unauthenticated and loopback-only; manual UI/device/accessibility QA remains outstanding.
-
-See [`PHASE_05_COMPLETION_REPORT.md`](PHASE_05_COMPLETION_REPORT.md) and [`TESTING.md`](TESTING.md).
-
-## Validation limitations
-
-Arena runner uses Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8; it is not confirmed to be the user's laptop. Python 3.14.11 previously failed to acquire due TLS certificate trust, and Node 24/target device remain unverified. No live provider request, real browser/accessibility scanner, or hardware resource benchmark was made. SQLite database/backups remain unencrypted. See `KNOWN_ISSUES.md`.
+- Runner: Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8; this is not confirmed as the user's laptop. Python 3.14 and Node 24 remain unverified here.
+- No live provider calls or paid operations; no real credentials or approved workspace roots were added.
+- Task requests, user clarification, and validated tool arguments (including requested file contents) are persisted in local SQLite, which is not encrypted at rest. Raw tool outputs are not stored. Keep credentials out and protect the OS account/disk.
+- Waiting-for-user-input has no automatic expiry; users can cancel. Approvals keep the Phase 05 expiry policy. Ambiguous consequential work remains blocked until explicit reconciliation.
+- No manual real-browser, axe/screen-reader, target-device or hardware/performance review was run.
 
 ## Phase ledger
 
@@ -63,7 +45,8 @@ Arena runner uses Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8; it i
 | 00 | Research and Technical Validation | Complete |
 | 01 | Foundation and Repository Setup | Complete on documented runner |
 | 02 | Database and Persistence | Complete on documented runner |
-| 03 | AI Provider and Chat Engine | Implemented and fake-provider validated; live-provider acceptance not verified without configured key/authorization |
-| 04 | User Interface and Design System | Implemented; tests/typecheck/build/Ruff passed; manual browser/target-device QA outstanding |
-| 05 | Typed Tools, Permissions and Approvals | Implemented; automated checks pass; see Phase 05 report |
-| 06–20 | Per master specification | Not started; stop after Phase 05 |
+| 03 | AI Provider and Chat Engine | Implemented and fake-provider validated; live-provider acceptance not verified |
+| 04 | User Interface and Design System | Implemented; manual browser/target-device QA outstanding |
+| 05 | Typed Tools, Permissions and Approvals | Implemented; automated checks pass; see report |
+| 06 | Agent Runtime and Task Planning | Implemented; automated checks pass; live provider and manual UI verification outstanding |
+| 07–20 | Per master specification | Not started; stop after Phase 06 |

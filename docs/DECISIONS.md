@@ -1,6 +1,6 @@
 # Architecture decision records
 
-**Last updated:** 2026-12-20. Entries marked implemented/accepted are the current baseline; the remaining entries are decisions for later phases.
+**Last updated:** 2026-12-21. Entries marked implemented/accepted are the current baseline; the remaining entries are decisions for later phases.
 
 ## ADR-0001 — API-first, local-first modular monolith
 
@@ -96,6 +96,16 @@
 - **Rationale:** Phase 04 is one dashboard/workspace with no route-level page set, so adding React Router or TanStack Query would be unused dependency weight and a wider data-fetch refactor. CSS tokens plus a focused accessible primitive satisfy this UI scope without replacing working API/persistence behavior. Avoid generating a parallel component framework where existing custom styles already exist.
 - **Alternatives:** Adopt React Router/TanStack Query and convert all existing API state (deferred until a true multi-route/cache need); full shadcn/ui scaffold (not needed for the small existing component set); a custom destructive dialog (rejected in favor of Radix focus/keyboard semantics).
 - **Consequences:** Current page navigation scrolls to actual workspace sections; future independent screens should revisit routing. Low-resource mode disables decorative motion but is not a measured performance claim. Manual browser/accessibility QA remains outstanding.
+
+## ADR-0014 — Durable custom single-agent runtime on existing SQLite and Phase 05 policy
+
+- **Status:** Implemented in Phase 06; fake-provider and controlled-tool validated. Live provider behavior remains unverified.
+- **Date:** 2026-12-21.
+- **Decision:** Use a custom Python async finite-state runtime with SQLAlchemy/pysqlite and Alembic. Persist tasks, agent runs, ordered steps/dependencies, checkpoints, progress events and task-to-approval links. Keep plan creation behind the existing configured provider, with strict Pydantic plan parsing and a 12-step cap. Revalidate every operation through the Phase 05 registry and permission engine immediately before dispatch. Wait for approval/user input in persisted task states. On restart, resume safe planning/read-only work and require explicit reconciliation for ambiguous non-read-only execution.
+- **Rationale:** Meets Phase 06 while preserving the local modular monolith, existing provider boundary, SQLite durability, custom bounded-loop ADR-0006 and the Phase 05 authorization boundary.
+- **Alternatives:** Add LangGraph/Agents SDK/PydanticAI, a queue service, Redis, async database driver, or separate orchestrator (rejected as unnecessary architecture/dependency scope). Keep running the task solely inside chat SSE (rejected because it cannot survive disconnect/restart). Trust a model's claimed completion or retry all timeouts (rejected for correctness and duplicate-action risk).
+- **Consequences:** A task's request, clarification, and validated step arguments (including proposed file content) are stored in the existing local SQLite database, which is not encrypted at rest. Raw tool output is not persisted; only sanitized summaries and state are stored. Pending input can wait until the user responds or cancels; approval expires according to existing Phase 05 TTL. Unknown/ambiguous non-read-only outcomes stop at `reconciliation_required`; the user must inspect and explicitly resolve before a new attempt. No task budget/cost ledger, provider routing, project catalog, or later-phase execution capability is added.
+- **Conflict resolutions recorded before source changes:** see [`PHASE_06_ARCHITECTURE_REVIEW.md`](PHASE_06_ARCHITECTURE_REVIEW.md) for the sync-SQLite/async-loop boundary, durable approval correlation, untrusted plans, ambiguous side effects, and evidence-based summary decisions.
 
 ## Decision log policy
 

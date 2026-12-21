@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 
+from app.agent_runtime import AgentRuntime
 from app.api import router as persistence_router
 from app.chat import ProviderFailure
 from app.chat_api import router as chat_router
@@ -26,6 +27,7 @@ from app.services import (
     UnsafeMessageError,
     UnsupportedSettingError,
 )
+from app.task_api import router as task_router
 
 logger = logging.getLogger("jarvis.persistence")
 
@@ -40,6 +42,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         logger.error("database configuration failed (%s)", type(exc).__name__)
         raise RuntimeError("The local database could not be configured.") from None
 
+    agent_runtime = AgentRuntime(app_database, app_settings)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
@@ -49,8 +53,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             app_database.dispose()
             raise RuntimeError("The local database could not be initialized.") from None
         try:
+            await agent_runtime.recover()
             yield
         finally:
+            await agent_runtime.shutdown()
             app_database.dispose()
 
     application = FastAPI(
@@ -60,6 +66,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     )
     application.state.database = app_database
     application.state.settings = app_settings
+    application.state.agent_runtime = agent_runtime
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.allowed_origins,
@@ -78,6 +85,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     application.include_router(api)
     application.include_router(persistence_router)
     application.include_router(chat_router)
+    application.include_router(task_router)
 
     @application.exception_handler(ProviderFailure)
     async def provider_failure(_: Request, exc: ProviderFailure) -> JSONResponse:

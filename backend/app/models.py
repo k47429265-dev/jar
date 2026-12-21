@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     TypeDecorator,
+    UniqueConstraint,
     func,
     text,
 )
@@ -130,6 +131,12 @@ class ToolApproval(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    task_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("agent_tasks.id", ondelete="CASCADE"), nullable=True
+    )
+    task_step_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("task_steps.id", ondelete="CASCADE"), nullable=True
+    )
 
 
 class ToolAuditRecord(Base):
@@ -150,6 +157,148 @@ class ToolAuditRecord(Base):
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime(), nullable=False, default=lambda: datetime.now(UTC)
     )
+
+
+class AgentTask(Base):
+    """Durable user-visible task state and verified final summary."""
+
+    __tablename__ = "agent_tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued','planning','running','paused','waiting_for_approval',"
+            "'waiting_for_input','verifying','completed','failed','cancel_requested','canceled',"
+            "'reconciliation_required')",
+            name="ck_agent_tasks_status",
+        ),
+        Index("ix_agent_tasks_updated_at", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    conversation_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
+    )
+    request_text: Mapped[str] = mapped_column(Text, nullable=False)
+    model_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    current_operation: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    result_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pending_question: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    input_response: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class AgentRun(Base):
+    """One bounded execution attempt for a durable task."""
+
+    __tablename__ = "agent_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('active','completed','failed','canceled','interrupted')",
+            name="ck_agent_runs_status",
+        ),
+        Index("ix_agent_runs_task_started", "task_id", "started_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    task_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("agent_tasks.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    iteration_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    last_error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class TaskStep(Base):
+    """One registry-backed action in a persisted dependency-ordered plan."""
+
+    __tablename__ = "task_steps"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending','running','waiting_for_approval','succeeded','failed',"
+            "'skipped','reconciliation_required')",
+            name="ck_task_steps_status",
+        ),
+        UniqueConstraint("task_id", "ordinal", name="uq_task_steps_ordinal"),
+        Index("ix_task_steps_task_status", "task_id", "status", "ordinal"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    task_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("agent_tasks.id", ondelete="CASCADE"), nullable=False
+    )
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    description: Mapped[str] = mapped_column(String(500), nullable=False)
+    tool_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    arguments_json: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    action_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approval_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    result_summary: Mapped[str | None] = mapped_column(String(240), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class TaskStepDependency(Base):
+    """Directed dependency between two steps in the same persisted plan."""
+
+    __tablename__ = "task_step_dependencies"
+
+    step_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("task_steps.id", ondelete="CASCADE"), primary_key=True
+    )
+    depends_on_step_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("task_steps.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
+class TaskCheckpoint(Base):
+    """Durable pre-dispatch intent and post-dispatch reconciliation record."""
+
+    __tablename__ = "task_checkpoints"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('intent','completed','failed','reconciliation_required')",
+            name="ck_task_checkpoints_state",
+        ),
+        Index("ix_task_checkpoints_task_state", "task_id", "state"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    task_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("agent_tasks.id", ondelete="CASCADE"), nullable=False
+    )
+    step_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("task_steps.id", ondelete="CASCADE"), nullable=False
+    )
+    action_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class TaskEvent(Base):
+    """Append-only, sanitized task progress event for history and polling."""
+
+    __tablename__ = "task_events"
+    __table_args__ = (Index("ix_task_events_task_id", "task_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    task_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("agent_tasks.id", ondelete="CASCADE"), nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(40), nullable=False)
+    message: Mapped[str] = mapped_column(String(500), nullable=False)
+    step_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
 
 
 class Message(Base):
