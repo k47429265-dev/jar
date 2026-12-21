@@ -2,7 +2,24 @@
 
 **Updated:** 2026-12-20. Results below are from the Arena Debian 12 container (Python 3.11.2, Node 22.22.3/npm 10.9.8), not the user's laptop. Provider behavior was tested only through fakes; no live API calls were made.
 
-## Phase 04 final validation
+## Phase 05 final validation
+
+| Command / check | Actual result |
+|---|---|
+| Backend: `.venv/bin/ruff check app migrations tests` | Passed: all checks passed |
+| Backend: `.venv/bin/ruff format --check app migrations tests` | Passed: all 27 Python source/migration/test files formatted |
+| Backend: `.venv/bin/pytest -q` | **43 passed** (Phase 01–04 regressions plus Phase 05 tool, registry, approval, workspace, audit and fake tool-provider tests) |
+| Backend: `.venv/bin/alembic upgrade head` / `.venv/bin/alembic check` | Passed using the configured local data directory: “No new upgrade operations detected.” Test fixtures use isolated temporary SQLite files. New revision `20261220_0003` adds `tool_approvals` and `tool_audit_records`. |
+| Frontend: `npm test -- --run` | **13 passed** across 4 Vitest files, including tool activity/results and explicit approve controls |
+| Frontend: `npm run typecheck` | Passed |
+| Frontend: `npm run build` | Passed with Vite 8.4.4 |
+| `git diff --check` | Passed |
+| Live provider / actual paid request | **Not run**. Structured tool dispatch uses local fake providers; live model schema acceptance, provider entitlement and billing remain unverified. |
+| Manual UI/device/accessibility review | Not run; existing manual target-device and screen-reader limitations remain. |
+
+The tests cover strict schemas, unknown/disabled names, arithmetic restrictions, permission-denied workspaces, traversal/symlink rejection, sensitive text screening, size/name policy, exclusive create/no-overwrite, approval binding/expiry/one-use consumption, atomic audit digest-only persistence, execution timeout reporting, streaming structured-call parsing, and end-to-end chat dispatch. Synchronous Python worker threads cannot be forcibly stopped after timeout; file operations fail closed on platforms without race-safe POSIX descriptor support (currently Windows). No real workspace path was granted outside temporary test directories.
+
+## Historical Phase 04 final validation
 
 | Command / check | Actual result |
 |---|---|
@@ -71,6 +88,6 @@ Python 3.14.11 acquisition via uv previously failed because the runner did not t
 ## Later-phase validation plan
 
 - **04:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release.
-- **05–07:** schema rejection, permission/approval binding, audit, budget reservations, idempotency, retries and restart recovery. Routine tests use fakes.
+- **06–07:** durable task state/recovery, budget reservations, idempotency, usage ledger, model routing and restart recovery. Routine tests use fakes.
 - **08–11:** Workspace/ZIP boundaries, snapshots/restore/export; actual isolated builds/tests with bounded logs; never claim unexecuted code works.
 - **12–20:** memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows.

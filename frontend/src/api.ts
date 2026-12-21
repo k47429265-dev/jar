@@ -36,7 +36,7 @@ export type ChatConfiguration = {
     id: string;
     provider: "openai";
     label: string;
-    capabilities: Array<"text" | "streaming">;
+    capabilities: Array<"text" | "streaming" | "tools">;
   }>;
   default_model_id: string;
 };
@@ -45,6 +45,21 @@ export type ChatStreamError = {
   code: string;
   message: string;
   incomplete?: boolean;
+};
+
+export type ToolApprovalRequest = {
+  approval_id: string;
+  tool: string;
+  summary: string;
+  expires_at: string;
+};
+
+export type ToolActivity = {
+  tool: string;
+  status: "completed" | "approval_required" | "denied" | "failed";
+  summary?: string;
+  message?: string;
+  result?: Record<string, unknown>;
 };
 
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
@@ -86,6 +101,8 @@ export async function streamChat(
     onDelta: (text: string) => void;
     onComplete: (message: Message) => void;
     onError: (error: ChatStreamError) => void;
+    onToolApproval?: (approval: ToolApprovalRequest) => void;
+    onToolActivity?: (activity: ToolActivity) => void;
   },
 ): Promise<void> {
   const response = await fetch(`/api/v1/conversations/${conversationId}/chat`, {
@@ -126,6 +143,10 @@ export async function streamChat(
     ) {
       receivedComplete = true;
       handlers.onComplete(parsed.message as Message);
+    } else if (eventName === "tool_approval" && typeof parsed === "object" && parsed !== null) {
+      handlers.onToolApproval?.(parsed as ToolApprovalRequest);
+    } else if (eventName === "tool_activity" && typeof parsed === "object" && parsed !== null) {
+      handlers.onToolActivity?.(parsed as ToolActivity);
     } else if (eventName === "error" && typeof parsed === "object" && parsed !== null) {
       receivedError = true;
       handlers.onError(parsed as ChatStreamError);

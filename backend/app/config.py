@@ -9,11 +9,40 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 _DEFAULT_ORIGINS = ["http://127.0.0.1:5173", "http://localhost:5173"]
+_DEFAULT_TOOLS = [
+    "current_datetime",
+    "calculator",
+    "project_list",
+    "workspace_list",
+    "workspace_read_file",
+    "workspace_create_file",
+]
+
+
+class ApprovedWorkspace(BaseModel):
+    """One explicitly configured filesystem boundary; never model-controlled."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,63}$")
+    name: str = Field(min_length=1, max_length=80)
+    path: Path
+    permissions: set[Literal["read", "write"]] = Field(default_factory=lambda: {"read"})
+
+    @field_validator("path")
+    @classmethod
+    def require_existing_absolute_directory(cls, value: Path) -> Path:
+        expanded = value.expanduser()
+        if not expanded.is_absolute() or expanded.is_symlink() or not expanded.is_dir():
+            raise ValueError(
+                "Approved workspace must be an existing absolute non-symlink directory"
+            )
+        return expanded.resolve(strict=True)
 
 
 def default_data_dir() -> Path:
@@ -46,6 +75,9 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     openai_model: str = "gpt-6-luna"
     openai_models: list[str] = Field(default_factory=lambda: ["gpt-6-luna"])
+    approved_workspaces: list[ApprovedWorkspace] = Field(default_factory=list)
+    enabled_tools: list[str] = Field(default_factory=lambda: list(_DEFAULT_TOOLS))
+    tool_approval_ttl_seconds: int = Field(default=300, ge=30, le=1800)
 
     @property
     def database_path(self) -> Path:
@@ -58,6 +90,27 @@ class Settings(BaseSettings):
         normalized = list(dict.fromkeys(model.strip() for model in models if model.strip()))
         if not normalized or any(len(model) > 120 for model in normalized):
             raise ValueError("At least one valid OpenAI model identifier is required")
+        return normalized
+
+    @field_validator("approved_workspaces")
+    @classmethod
+    def require_unique_workspaces(
+        cls, workspaces: list[ApprovedWorkspace]
+    ) -> list[ApprovedWorkspace]:
+        ids = [workspace.id for workspace in workspaces]
+        paths = [str(workspace.path) for workspace in workspaces]
+        if len(ids) != len(set(ids)) or len(paths) != len(set(paths)):
+            raise ValueError("Approved workspace identifiers and paths must be unique")
+        if len(workspaces) > 32:
+            raise ValueError("At most 32 approved workspaces may be configured")
+        return workspaces
+
+    @field_validator("enabled_tools")
+    @classmethod
+    def validate_enabled_tools(cls, names: list[str]) -> list[str]:
+        normalized = list(dict.fromkeys(name.strip() for name in names if name.strip()))
+        if any(len(name) > 64 for name in normalized):
+            raise ValueError("Tool identifiers must not exceed 64 characters")
         return normalized
 
     @field_validator("data_dir")

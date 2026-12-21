@@ -1,6 +1,6 @@
 # JARVIS architecture baseline
 
-**Status:** Phases 01–03 foundations and provider-neutral streaming chat are implemented; later architecture remains a target design.
+**Status:** Phases 01–05 are implemented within their documented boundaries; Phases 06+ remain target architecture.
 **Source of truth:** Master specification sections 3–14.
 **Updated:** 2026-12-20.
 
@@ -31,7 +31,7 @@ React + TypeScript browser UI
 Later, on-demand only: isolated cloud sandbox behind a provider-neutral interface.
 ```
 
-The current implementation includes Phases 01–04: local API/config/logging/health, SQLite conversation/settings/message persistence, provider-neutral chat contracts, one OpenAI Responses adapter, streamed chat UI, and a responsive accessible workspace/design system. Tasks, tools, permissions, memory, workspaces and later modules remain targets, not existing features. Create modules only when their phase starts; do not scaffold empty future features.
+The current implementation includes Phases 01–05: local API/config/logging/health, SQLite conversations/settings/messages plus exact-action approval and audit records, provider-neutral chat with structured tool calls, scoped local tools and a responsive workspace UI. Durable tasks, cost accounting, project/workspace management, memory and later modules remain targets. Do not treat the Phase 05 configured-directory scope as the future project workspace system.
 
 ## Trust boundaries and data flow
 
@@ -51,11 +51,11 @@ The current implementation includes Phases 01–04: local API/config/logging/hea
 
 ## Provider boundary
 
-The implemented Phase 03 contract normalizes conversation turns, text deltas, completion, token usage and provider errors. The OpenAI adapter uses the official async Responses SDK; SDK types do not escape the adapter. The backend sends up to the latest 30 turns (60,000-character cap), requests `store: false`, caps output at 4,096 tokens, and retries only a bounded transient failure before emitting text. A response is persisted only after a confirmed provider completion. Cancellation/incomplete output stays provisional and is not saved as an assistant reply. The selected model allowlist and API key remain backend configuration. The live credential/API path is not verified.
+The provider boundary normalizes conversation turns, text deltas, completion, token usage and provider errors. The OpenAI adapter uses the official async Responses SDK; SDK types do not escape the adapter. It sends up to the latest 30 turns (60,000-character cap), requests `store: false`, caps output at 4,096 tokens, exposes only registry-generated function schemas, and retries a bounded pre-output transient failure. Tool proposals remain untrusted until validated and authorized by the local registry/policy. A response is persisted only after confirmed completion; partial text is provisional and not saved as an assistant reply. The selected model allowlist and API key remain backend configuration. The live credential/API/schema-entitlement path is not verified.
 
 ## Persistence boundary
 
-Phases 02–03 store a singleton non-secret settings row, conversations, and messages in `<user-data-dir>/jarvis.sqlite3`; completed assistant messages may also contain model ID and nullable input/output token counts. SQLAlchemy 2.1.10 uses built-in pysqlite and synchronous sessions; Alembic 1.20.1 owns all schema changes. `Database` sets SQLite foreign keys and a bounded busy timeout on every connection. Repositories define persistence contracts/adapters; services perform use-case validation and transaction boundaries; FastAPI routes serialize Pydantic schemas. Conversation deletion cascades to messages. Pagination is bounded offset pagination, with indexes on update chronology and `(conversation_id, created_at, id)`. Files/artifacts, FTS, tasks, audit events and memory are not included in Phase 02. A local online-backup copy is prepared, but restore automation/verification, encryption and retention are future work.
+Phases 02–03 store a singleton non-secret settings row, conversations, and messages in `<user-data-dir>/jarvis.sqlite3`; completed assistant messages may also contain model ID and nullable input/output token counts. SQLAlchemy 2.1.10 uses built-in pysqlite and synchronous sessions; Alembic 1.20.1 owns all schema changes. `Database` sets SQLite foreign keys and a bounded busy timeout on every connection. Repositories define persistence contracts/adapters; services perform use-case validation and transaction boundaries; FastAPI routes serialize Pydantic schemas. Conversation deletion cascades to messages. Pagination is bounded offset pagination, with indexes on update chronology and `(conversation_id, created_at, id)`. Files/artifacts, FTS, tasks, audit events and memory were not included in Phase 02. Phase 05 adds minimal operational tool audit and approval tables only; it does not add general task/event history. A local online-backup copy is prepared, but restore automation/verification, encryption and retention are future work.
 
 ## Security invariants
 
@@ -80,4 +80,6 @@ No agent framework, multi-agent delegation, semantic/vector database, scheduler,
 
 **Phase 04:** responsive React workspace shell, accessible navigation, saved conversation history, system/light/dark theme preference and delete confirmation through the existing safe settings API, responsive CSS design tokens, keyboard shortcuts, reduced motion, browser-local low-resource toggle, and Radix destructive-action dialog. Existing API, database, SSE and persistence architecture is preserved. Manual target-browser/device and assistive-technology QA remain outstanding.
 
-**Not implemented:** durable tasks, tools/permissions/approvals, workspaces/files, memory, or later roadmap modules. Stop before Phase 05 until explicitly approved.
+**Phase 05:** central Pydantic tool registry, strict typed input/output validation, backend permissions, exact-action expiring single-use approvals, execution deadlines, validated safe results, minimal operational audit, admin-configured filesystem boundaries, current-time/calculator/truthful project-listing/approved-workspace file tools, structured OpenAI function calls, and visible chat activity/approval controls. Project management remains future scope; no live provider call was made. Windows file operations fail closed until safe native handle support exists.
+
+**Not implemented:** durable agent tasks, budgets/usage ledger, project/workspace CRUD, memory, or later roadmap modules. Stop before Phase 06 until explicitly requested.

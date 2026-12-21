@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-20
 **Branch:** `arena/fe383269-jar`
-**Current phase:** Phase 04 — User Interface and Design System implemented and automated-validated. Stop; Phase 05 requires explicit approval.
+**Current phase:** Phase 05 — Typed Tools, Permissions and Approvals implemented and locally validated. Stop here; do not start Phase 06.
 
 ## Phases 00–02
 
@@ -34,6 +34,24 @@ Phases 00–02 are complete within their documented scope. Their original implem
 
 See [`PHASE_04_COMPLETION_REPORT.md`](PHASE_04_COMPLETION_REPORT.md) and [`TESTING.md`](TESTING.md) for commands/results and limits.
 
+## Phase 05 — Typed Tools, Permissions and Approvals
+
+### Implemented
+
+- Typed strict Pydantic registry; enabled-tool discovery; backend workspace permission checks; constrained calculator, current date/time, project-list truthful-unavailable response, approved workspace listing, bounded UTF-8 text read, exclusive new-file creation.
+- Exact-action, expiring and one-use approval records plus sanitized operational audit records in migration `20261220_0003`.
+- Structured Responses function-call handling with streamed text, six-turn cap, backend-only validation/dispatch, safe result/error events, and frontend activity/result/approval controls.
+- Configured roots and scopes via `JARVIS_APPROVED_WORKSPACES`; see `.env.example` and API/security documentation. There is no project CRUD, arbitrary shell/Python, network tool or unrestricted overwrite.
+
+### Validation recorded
+
+- Backend: **43 tests passed**, Ruff lint/format passed, Alembic upgrade and `alembic check` passed.
+- Frontend: **13 tests passed**, typecheck and production build passed; `git diff --check` passed.
+- Fake-provider tool integration and mocked Responses event parsing passed. No live provider schema/entitlement or paid request.
+- Windows file operations fail closed; local API remains unauthenticated and loopback-only; manual UI/device/accessibility QA remains outstanding.
+
+See [`PHASE_05_COMPLETION_REPORT.md`](PHASE_05_COMPLETION_REPORT.md) and [`TESTING.md`](TESTING.md).
+
 ## Validation limitations
 
 Arena runner uses Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8; it is not confirmed to be the user's laptop. Python 3.14.11 previously failed to acquire due TLS certificate trust, and Node 24/target device remain unverified. No live provider request, real browser/accessibility scanner, or hardware resource benchmark was made. SQLite database/backups remain unencrypted. See `KNOWN_ISSUES.md`.
@@ -47,4 +65,5 @@ Arena runner uses Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8; it i
 | 02 | Database and Persistence | Complete on documented runner |
 | 03 | AI Provider and Chat Engine | Implemented and fake-provider validated; live-provider acceptance not verified without configured key/authorization |
 | 04 | User Interface and Design System | Implemented; tests/typecheck/build/Ruff passed; manual browser/target-device QA outstanding |
-| 05–20 | Per master specification | Not started; wait for explicit approval before Phase 05 |
+| 05 | Typed Tools, Permissions and Approvals | Implemented; automated checks pass; see Phase 05 report |
+| 06–20 | Per master specification | Not started; stop after Phase 05 |

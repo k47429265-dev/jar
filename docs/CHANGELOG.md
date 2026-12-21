@@ -2,6 +2,13 @@
 
 All notable repository changes are recorded here.
 
+## 2026-12-20 — Phase 05 typed tools, permissions and approvals
+
+- Added the central typed tool registry, strict schemas, permission engine, constrained initial tools, scoped workspace read/create safeguards, credential-screened results, and execution deadlines.
+- Added exact-action expiring/single-use approval records and minimal audit records in migration `20261220_0003`; integrated structured Responses function calls, tool activity/results/errors and frontend approve/reject controls.
+- Updated Phase 05 reports, API/security/testing/architecture/roadmap/progress/current-phase docs and `.env.example`; explicitly left the project catalog unavailable and did not start Phase 06.
+- Validation: 42 backend tests, 13 frontend tests, backend Ruff lint/format, frontend typecheck/build, Alembic upgrade/check, and `git diff --check` passed. No live provider or paid call; manual browser/device/accessibility review remains outstanding.
+
 ## 2026-12-20 — Phase 00 research baseline
 
 - Read the complete master specification and documented a proposed technology stack, architecture, provider/cost/privacy baseline, hardware/runtime survey, decisions, roadmap, security/testing baseline, API design-only reference, known issues and continuation instructions.

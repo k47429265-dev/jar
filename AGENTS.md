@@ -1,7 +1,7 @@
 # Instructions for future JARVIS development sessions
 
 1. Before coding, read the master specification (`JARVIS_Master_Architecture_and_Development_Plan.docx`), this file, `README.md`, and `docs/CURRENT_PHASE.md`, `docs/PROGRESS.md`, `docs/DECISIONS.md`, `docs/KNOWN_ISSUES.md`, and the relevant architecture/research documentation.
-2. Work on **one phase only**. Confirm its current status and the user's approval before starting. Phases 00–03 are complete within their scope; Phase 03 live provider access remains unverified. Phase 04 is implemented and automated-validated; manual browser/device and assistive-technology QA remains outstanding. Stop before Phase 05 until explicitly approved.
+2. Work on **one phase only**. Confirm its current status and the user's approval before starting. Phases 00–05 are implemented within their documented scope; Phase 03/05 live provider behavior and manual browser/device/assistive-technology QA remain unverified. Stop after Phase 05; do not start Phase 06 unless explicitly requested.
 3. Preserve the specified API-first, local-first, modular-monolith architecture. Record any justified deviation in `docs/DECISIONS.md`; never silently substitute a provider or framework.
 4. Verify current official documentation, supported runtime/dependency compatibility, model IDs/capabilities, data handling, and pricing immediately before using them. Record sources and the check date. A researched proposal is not an integration test.
 5. Do not create accounts, enable billing, spend credits, or make paid/live provider requests without the user's explicit permission. Do not ask for secrets in chat; use backend-only configuration and `.env.example` with placeholders if a later phase requires it.

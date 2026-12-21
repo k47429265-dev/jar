@@ -150,7 +150,7 @@ class ChatModelRead(BaseModel):
     id: str
     provider: Literal["openai"]
     label: str
-    capabilities: list[Literal["text", "streaming"]]
+    capabilities: list[Literal["text", "streaming", "tools"]]
 
 
 class ChatConfigurationRead(BaseModel):

@@ -1,6 +1,6 @@
 # API reference
 
-**Status:** Phases 01–03 implement local health, persisted conversations/messages, safe preferences, and an OpenAI Responses adapter behind normalized chat contracts.
+**Status:** Phases 01–05 implement local health, persisted conversations/messages/preferences, normalized OpenAI Responses chat, typed tool dispatch, scoped workspace operations, and exact-action approvals.
 **Base path:** `/api/v1`
 **Updated:** 2026-12-20.
 
@@ -48,7 +48,7 @@ Returns messages in chronological order with the same `{ items, limit, offset, h
 
 ### `GET /api/v1/chat/configuration`
 
-Returns `{ "configured": false, "provider": "openai", "default_model_id": "gpt-6-luna", "models": [{"id":"gpt-6-luna","provider":"openai","label":"gpt-6-luna","capabilities":["text","streaming"]}] }` when no key is set. `configured` is only a boolean. The backend reads `OPENAI_API_KEY`; it is never returned, sent to the browser, persisted in settings, or included in errors. The default model and allowlist can be configured using `JARVIS_OPENAI_MODEL` and JSON-list `JARVIS_OPENAI_MODELS`.
+Returns `{ "configured": false, "provider": "openai", "default_model_id": "gpt-6-luna", "models": [{"id":"gpt-6-luna","provider":"openai","label":"gpt-6-luna","capabilities":["text","streaming","tools"]}] }` when no key is set. `configured` is only a boolean. The backend reads `OPENAI_API_KEY`; it is never returned, sent to the browser, persisted in settings, or included in errors. The default model and allowlist can be configured using `JARVIS_OPENAI_MODEL` and JSON-list `JARVIS_OPENAI_MODELS`.
 
 ### `POST /api/v1/conversations/{conversation_id}/chat`
 
@@ -58,10 +58,12 @@ Successful response: `Content-Type: text/event-stream`. Events are newline-delim
 
 - `start`: `{ "model_id": "..." }`
 - `delta`: `{ "text": "..." }` (repeatable; provisional until completion)
+- `tool_approval`: `{ "approval_id": "...", "tool": "...", "summary": "...", "expires_at": "..." }` for a pending limited-write action. The stream remains open while the backend waits for a human decision or expiry.
+- `tool_activity`: `{ "tool": "...", "status": "completed|denied|failed", "summary": "...", "result"?: {...}, "message"?: "..." }`. Results are validated and credential-like results are withheld.
 - `completed`: `{ "message": { ... } }` with the stored assistant message and optional `model_id`, `input_tokens`, `output_tokens`.
 - `error`: `{ "code": "...", "message": "...", "incomplete": true|false }`.
 
-Only a confirmed complete response is stored as an assistant message. On an incomplete stream or client cancellation, partial assistant output is not persisted; the UI labels the visible draft accordingly. Available token usage is saved on completed assistant messages; omitted provider usage remains `null`. Connection/timeouts and selected server errors retry at most once before any output. No retry occurs after partial text. Closing/aborting the stream cancels provider iteration.
+Chat text continues to arrive as SSE deltas. Tool calls are handled sequentially with a maximum of six model turns and twelve total tool requests. Only a confirmed complete final response is stored as an assistant message; on cancellation/incomplete output partial text is not persisted. Token usage comes from the last provider turn. Pre-output connection/rate-limit failures may retry once; no retry occurs after text output. Aborting the stream cancels provider iteration.
 
 Common normalized error codes include `provider_not_configured`, `model_not_available`, `provider_authentication`, `provider_rate_limited`, `provider_unavailable`, `provider_error`, and `response_incomplete`. Provider exception text and credential material are not returned. A configured but invalid live key has not been tested in this checkout.
 
@@ -85,6 +87,12 @@ Updates one or both whitelisted settings. Unknown fields, empty patches, unsuppo
 
 Responses contain a stable `code` and safe `message`; SSE uses its own normalized event/error envelope. Request IDs are not implemented. No stack trace, SQL statement, filesystem path, provider exception text, or credential is returned.
 
-## Later-phase routes/events (not implemented)
+## Phase 05 tools and approvals
 
-Projects/files, tasks/tools/approvals, memory/search, usage ledger, and integrations remain future phases. The chat stream is not a durable task/event log; resumable/background execution and request IDs are not implemented.
+The backend exposes no general-purpose tool execution endpoint. Model function requests are accepted only inside the chat route and dispatched through the registered allowlist. Current tool IDs are `current_datetime`, `calculator`, `project_list`, `workspace_list`, `workspace_read_file`, and `workspace_create_file`.
+
+`JARVIS_ENABLED_TOOLS` is a JSON list which can further restrict registry discovery. `JARVIS_APPROVED_WORKSPACES` is a JSON list of `{ "id", "name", "path", "permissions" }` entries; paths must be absolute existing directories and scopes are `read` and/or `write`. Workspace tools are not offered to the model unless at least one configured scope supports them. File access supports a conservative text-extension allowlist, relative paths only, safe POSIX no-follow directory opens, maximum 64 KiB reads / 32 KiB creates, credential-like content screening, and create-only/no-overwrite semantics. Safe file operations fail closed on platforms without the required POSIX descriptor APIs.
+
+`POST /api/v1/tool-approvals/{approval_id}/decision` accepts `{ "decision": "approve"|"reject" }`. A valid UUID approval ID must refer to an unexpired pending request; approval is persisted, atomically consumed once, and bound to the exact tool name and canonical validated arguments hash. Default lifetime is 300 seconds, configurable by `JARVIS_TOOL_APPROVAL_TTL_SECONDS` (30–1800). The endpoint records a decision only; the active chat stream performs any authorized execution. SQLite stores minimal approval metadata and audit digests/status/sanitized summaries, never raw arguments, file contents, or tool outputs.
+
+Project listing currently reports unavailable with an empty project list because the project catalog is a later phase; no entries are fabricated. Workspaces are administrator-configured directories, not project/workspace CRUD. The chat stream is not a durable task/event log; resumable/background execution, request IDs, and project lifecycle endpoints are not implemented.

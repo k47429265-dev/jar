@@ -51,6 +51,25 @@ class ChatFinished:
     usage: TokenUsage
 
 
+@dataclass(frozen=True)
+class ProviderFunctionCall:
+    """Structured function request from a completed Responses API result."""
+
+    call_id: str
+    name: str
+    arguments: str
+
+
+@dataclass(frozen=True)
+class ProviderToolResponse:
+    """One completed provider turn, with text and structured function requests."""
+
+    text: str
+    calls: tuple[ProviderFunctionCall, ...]
+    usage: TokenUsage
+    continuation_items: tuple[dict[str, object], ...] = ()
+
+
 def build_bounded_context(
     turns: Sequence[ChatTurn], *, max_turns: int = 30, max_characters: int = 60_000
 ) -> list[ChatTurn]:
@@ -95,6 +114,240 @@ class OpenAIResponsesProvider:
     async def close(self) -> None:
         """Release the SDK's asynchronous HTTP resources after one request."""
         await self._client.close()
+
+    async def stream_with_tools(
+        self,
+        input_items: Sequence[dict[str, object]],
+        model: str,
+        tools: Sequence[dict[str, object]],
+    ) -> AsyncIterator[ChatDelta | ProviderToolResponse]:
+        """Retry only a pre-output transient failure, then stream one tool-enabled turn."""
+        for attempt in range(self._max_attempts):
+            emitted_text = False
+            try:
+                async for item in self._stream_with_tools_once(input_items, model, tools):
+                    if isinstance(item, ChatDelta):
+                        emitted_text = True
+                    yield item
+                return
+            except asyncio.CancelledError:
+                raise
+            except ProviderFailure as exc:
+                if (
+                    attempt + 1 < self._max_attempts
+                    and not emitted_text
+                    and exc.code in {"provider_unavailable", "provider_rate_limited"}
+                ):
+                    await asyncio.sleep(0.25 * (attempt + 1))
+                    continue
+                raise
+
+    async def _stream_with_tools_once(
+        self,
+        input_items: Sequence[dict[str, object]],
+        model: str,
+        tools: Sequence[dict[str, object]],
+    ) -> AsyncIterator[ChatDelta | ProviderToolResponse]:
+        """Stream text while collecting validated structured function-call items."""
+        completed = False
+        streamed_text = False
+        try:
+            stream = await self._client.responses.create(
+                model=model,
+                input=list(input_items),
+                tools=list(tools),
+                tool_choice="auto",
+                stream=True,
+                store=False,
+                max_output_tokens=4096,
+            )
+            async for event in stream:
+                if event.type == "response.output_text.delta":
+                    text = getattr(event, "delta", "")
+                    if text:
+                        streamed_text = True
+                        yield ChatDelta(text=text)
+                elif event.type in {"response.failed", "error", "response.incomplete"}:
+                    raise ProviderFailure(
+                        "response_incomplete",
+                        "The model response was interrupted before it was complete.",
+                    )
+                elif event.type == "response.completed":
+                    completed = True
+                    response = event.response
+                    if getattr(response, "status", "completed") != "completed":
+                        raise ProviderFailure(
+                            "response_incomplete",
+                            "The model response was interrupted before it was complete.",
+                        )
+                    output = getattr(response, "output", ()) or ()
+                    calls: list[ProviderFunctionCall] = []
+                    text_parts: list[str] = []
+                    for item in output:
+                        item_type = getattr(item, "type", None)
+                        if item_type == "function_call":
+                            call_id = getattr(item, "call_id", None)
+                            name = getattr(item, "name", None)
+                            arguments = getattr(item, "arguments", None)
+                            if not all(
+                                isinstance(value, str) and value
+                                for value in (call_id, name, arguments)
+                            ):
+                                raise ProviderFailure(
+                                    "invalid_tool_call",
+                                    "The model returned an invalid tool request.",
+                                )
+                            calls.append(ProviderFunctionCall(call_id, name, arguments))
+                        elif item_type == "message":
+                            for content in getattr(item, "content", ()) or ():
+                                if getattr(content, "type", None) == "output_text":
+                                    text = getattr(content, "text", "")
+                                    if text:
+                                        text_parts.append(text)
+                    usage_data = getattr(response, "usage", None)
+                    usage = TokenUsage(
+                        input_tokens=getattr(usage_data, "input_tokens", None),
+                        output_tokens=getattr(usage_data, "output_tokens", None),
+                    )
+                    continuation = tuple(
+                        item.model_dump(mode="json", exclude_none=True)
+                        if hasattr(item, "model_dump")
+                        else dict(item)
+                        for item in output
+                    )
+                    yield ProviderToolResponse(
+                        text="" if streamed_text else "".join(text_parts),
+                        calls=tuple(calls),
+                        usage=usage,
+                        continuation_items=continuation,
+                    )
+            if not completed:
+                raise ProviderFailure(
+                    "response_incomplete",
+                    "The model stream ended before a complete response was received.",
+                )
+        except asyncio.CancelledError:
+            raise
+        except ProviderFailure:
+            raise
+        except (AuthenticationError, PermissionDeniedError) as exc:
+            logger.warning("OpenAI authentication/permission failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_authentication", "The AI provider credentials were rejected."
+            ) from None
+        except RateLimitError as exc:
+            logger.warning("OpenAI rate limit failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_rate_limited", "The AI provider is temporarily rate limited."
+            ) from None
+        except (APIConnectionError, APITimeoutError) as exc:
+            logger.warning("OpenAI connection failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_unavailable", "The AI provider could not be reached."
+            ) from None
+        except OpenAIError as exc:
+            logger.warning("OpenAI request failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_error", "The AI provider could not complete this response."
+            ) from None
+        except Exception as exc:
+            logger.error("Unexpected tool-enabled chat stream failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_error", "The AI provider could not complete this response."
+            ) from None
+
+    async def complete_with_tools(
+        self,
+        input_items: Sequence[dict[str, object]],
+        model: str,
+        tools: Sequence[dict[str, object]],
+    ) -> ProviderToolResponse:
+        """Complete one Responses turn with the supplied allowlisted function schemas."""
+        try:
+            response = await self._client.responses.create(
+                model=model,
+                input=list(input_items),
+                tools=list(tools),
+                tool_choice="auto",
+                stream=False,
+                store=False,
+                max_output_tokens=4096,
+            )
+            if getattr(response, "status", "completed") != "completed":
+                raise ProviderFailure(
+                    "response_incomplete",
+                    "The model response was interrupted before it was complete.",
+                )
+            output = getattr(response, "output", ()) or ()
+            text_parts: list[str] = []
+            calls: list[ProviderFunctionCall] = []
+            for item in output:
+                item_type = getattr(item, "type", None)
+                if item_type == "message":
+                    for content in getattr(item, "content", ()) or ():
+                        if getattr(content, "type", None) == "output_text":
+                            text = getattr(content, "text", "")
+                            if text:
+                                text_parts.append(text)
+                elif item_type == "function_call":
+                    call_id = getattr(item, "call_id", None)
+                    name = getattr(item, "name", None)
+                    arguments = getattr(item, "arguments", None)
+                    if not all(
+                        isinstance(value, str) and value for value in (call_id, name, arguments)
+                    ):
+                        raise ProviderFailure(
+                            "invalid_tool_call",
+                            "The model returned an invalid tool request.",
+                        )
+                    calls.append(
+                        ProviderFunctionCall(
+                            call_id=call_id,
+                            name=name,
+                            arguments=arguments,
+                        )
+                    )
+            usage_data = getattr(response, "usage", None)
+            usage = TokenUsage(
+                input_tokens=getattr(usage_data, "input_tokens", None),
+                output_tokens=getattr(usage_data, "output_tokens", None),
+            )
+            continuation = tuple(
+                item.model_dump(mode="json", exclude_none=True)
+                if hasattr(item, "model_dump")
+                else dict(item)
+                for item in output
+            )
+            return ProviderToolResponse("".join(text_parts), tuple(calls), usage, continuation)
+        except asyncio.CancelledError:
+            raise
+        except ProviderFailure:
+            raise
+        except (AuthenticationError, PermissionDeniedError) as exc:
+            logger.warning("OpenAI authentication/permission failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_authentication", "The AI provider credentials were rejected."
+            ) from None
+        except RateLimitError as exc:
+            logger.warning("OpenAI rate limit failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_rate_limited", "The AI provider is temporarily rate limited."
+            ) from None
+        except (APIConnectionError, APITimeoutError) as exc:
+            logger.warning("OpenAI connection failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_unavailable", "The AI provider could not be reached."
+            ) from None
+        except OpenAIError as exc:
+            logger.warning("OpenAI request failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_error", "The AI provider could not complete this response."
+            ) from None
+        except Exception as exc:
+            logger.error("Unexpected tool-enabled chat failure (%s)", type(exc).__name__)
+            raise ProviderFailure(
+                "provider_error", "The AI provider could not complete this response."
+            ) from None
 
     async def stream(
         self, turns: Sequence[ChatTurn], model: str
