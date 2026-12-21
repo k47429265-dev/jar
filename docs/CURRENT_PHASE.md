@@ -1,36 +1,39 @@
 # Current phase
 
-**As of:** 2026-12-20
-**Current phase:** Phase 06 — Agent Runtime and Task Planning
-**Status:** Implemented and automated-validated with fake providers and controlled tools. No live/paid provider call.
-**Next phase:** Phase 07 — Cost Management and Multi-Model Routing (not started)
-**Gate:** Stop here. Do not begin Phase 07 without explicit user approval.
+**As of:** 2026-12-20 (UTC)
+**Current phase:** Phase 07 — Cost Management and Multi-Model Routing
+**Status:** Implemented locally and automated-validated; **not yet declared complete** pending final integration review and current provider pricing/model verification.
+**Next phase:** Phase 08 — not started; wait for explicit approval.
 
-## Phase 06 delivered
+## Prior phase gate
 
-- Added SQLite/Alembic persistence for agent tasks, agent runs, dependency-ordered task steps, execution checkpoints, append-only progress events, and links from existing exact-action approvals to a task/step.
-- Added strict Pydantic plan/task/input contracts and an explicit finite task state machine. The custom async single-agent runtime caps plans at 12 steps, execution iterations at 24, planning attempts at two, read-only tool attempts at two, and uses the existing 30-second-per-tool registry deadline.
-- The provider-generated plan is untrusted. Only enabled Phase 05 registry tool IDs and validated canonical arguments are persisted. Every operation is revalidated and reauthorized immediately before dispatch through the existing registry, permission engine, and exact-action approval service.
-- Added dependency cycle/unknown-reference rejection, deterministic checkpoints before dispatch, duplicate-action detection, pause/resume/cancel, persisted waiting-for-approval and waiting-for-user-input states, safe recovery after restart, and explicit reconciliation before retrying ambiguous non-read-only operations.
-- Completion requires every planned step to have a validated tool outcome and verified checkpoint. Final summaries are composed from those verified step summaries; model claims alone cannot complete a task.
-- Added task create/list/detail/action/input/reconciliation/progress APIs and a responsive task inspector in the selected conversation: saved task history, current operation, steps/dependencies, progress events, visible tool errors, approval/input controls, pause/resume/cancel, and reconciliation decisions.
-- No new production dependency, orchestration framework, provider, shell/Python tool, project CRUD, cost accounting, or Phase 07+ capability was added.
+Phase 06 is genuinely implemented and complete within its documented boundary. Its task state machine, durable SQLite state, validated task/tool plans, bounded execution, pause/resume/cancel, persisted approval/input waits, restart recovery, reconciliation, inspector and controlled-tool/fake-provider coverage are documented in `PHASE_06_COMPLETION_REPORT.md` and `PHASE_06_ARCHITECTURE_REVIEW.md`. Prior Phase 06 automated checks passed (53 backend tests, 15 frontend tests, Ruff, migration check, typecheck and production build). No live/paid provider call was used. Phase 07 work below builds on that existing implementation; Phase 08 has not been started.
 
-## Verification performed
+## Phase 07 delivered so far
 
-- Backend: **53 pytest tests passed**; Ruff lint and format checks passed.
-- Alembic: isolated temporary SQLite upgrade to `20261220_0004 (head)` succeeded; `alembic check` reported “No new upgrade operations detected.”
-- Frontend: **15 Vitest tests passed**; TypeScript typecheck and Vite production build passed.
-- `git diff --check` is recorded in the Phase 06 completion report after final documentation updates.
-- Tests cover multi-step dependency success, user cancellation, pause/resume, approval persistence across process restart, user-input waiting/resume, reconciliation, duplicate-action prevention, bounded read-only retries and visible errors, task/event history recovery, and invalid dependency cycles.
-- No live OpenAI key, request, paid operation, or real workspace outside temporary test directories was used. Provider/model support for the strict plan schema is therefore not verified.
+- Added a provider/model registry with logical roles (`simple`, `general`, `complex`, `planning`), capability and privacy metadata, explicit model overrides, deterministic complexity routing, and an optional paid Gemini-compatible adapter alongside OpenAI.
+- Added effective-dated token-price records, immutable per-request price snapshots, conservative bounded request/output-cost reservations, settlement from provider-reported token usage labeled as an estimate, uncertain-outcome holds, UTC daily/monthly and per-task limits, warning thresholds, and bounded calls/output tokens.
+- Added serialized SQLite reservations before paid provider calls, task/conversation associations, fail-closed behavior for absent configuration/prices/limits, provider/API-key privacy gates, and opt-in fallback that only retries pre-output transient failures when the fallback is configured, priced, capability/role eligible, and has the same privacy classification.
+- Added `/api/v1/usage` dashboard, policy, model profile/catalog and effective-dated pricing APIs; the pricing editor only accepts provider documentation hosts. Price-entry timestamps are explicitly recorded, not represented as independently verified.
+- Integrated the local usage/budget dashboard into the frontend, with budget and routing controls, model/privacy display, editable prices, recent ledger, warnings and spend breakdown. Chat/task creation is blocked while budgets are unconfigured; provider credentials remain backend-only.
+- Added ADR-0015 and the Phase 07 architecture review. No production dependency or new orchestration framework was added; automated tests use fake credentials and do not contact providers.
 
-## Limitations and next gate
+## Verification performed for current Phase 07 work
 
-- Local task requests, user clarifications, and validated step arguments are persisted in the existing unencrypted SQLite database. Tool outputs are not stored; safe summaries and execution status are. Keep credentials out of requests and use OS disk encryption/account protection.
-- A task can wait indefinitely for user input; pending approvals expire using the existing Phase 05 approval TTL. Users can cancel active work. Reconciliation evidence is supplied explicitly by the user and is not a live filesystem proof.
-- Ambiguous non-read-only outcomes stop in `reconciliation_required`; after the user verifies the effect, continuing an uncompleted operation issues a fresh approval where policy requires it.
-- Live OpenAI strict-schema acceptance, entitlement, network, cost, and provider outage behavior remain unverified. No manual browser/device/assistive-technology review was run.
-- Phase 07 cost ledger, budget reservations, pricing, routing, second provider, usage dashboard, and automatic fallback remain unimplemented.
+- Backend: Ruff format check and lint passed; **62 pytest tests passed**.
+- Migration: isolated temporary SQLite database upgraded to head; all **16** metadata tables were present and `alembic check` reported “No new upgrade operations detected.”
+- Frontend: **16 Vitest tests passed** in 5 files; TypeScript typecheck passed; Vite production build passed.
+- Coverage added for missing provider configuration, simple/complex auto routing, sequential and concurrent reservation/rejection/settlement, estimate labeling, allowed pre-output fallback and after-output/privacy mismatch denial, usage/model/policy APIs, pricing source host checks and zero-budget chat blocking.
+- No live/paid provider calls or real account/key access were performed.
 
-See [`PHASE_06_ARCHITECTURE_REVIEW.md`](PHASE_06_ARCHITECTURE_REVIEW.md), [`PHASE_06_COMPLETION_REPORT.md`](PHASE_06_COMPLETION_REPORT.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`API_REFERENCE.md`](API_REFERENCE.md), [`SECURITY.md`](SECURITY.md), [`TESTING.md`](TESTING.md), [`PROGRESS.md`](PROGRESS.md), and [`ROADMAP.md`](ROADMAP.md).
+## Remaining acceptance and verification limits
+
+- Review seeded model identifiers, capabilities and effective-dated rates against current official provider pages before enabling real usage. Provider prices, account entitlements and routing support are point-in-time facts; the current price source/user-entered values are not independently validated or a billing quote.
+- Automated adapter coverage is still not equivalent to live provider compatibility, actual token billing, provider outages, regional entitlement, retention, or invoice reconciliation. Live testing requires explicit user authorization; none has been given or performed.
+- The local ledger reports estimated USD from provider-reported token counts; it does not reconcile an invoice, taxes, non-token add-ons, account-level limits, or charges after the process loses connectivity. Unknown-cost models are blocked. An uncertain request retains its full reservation until manual reconciliation.
+- No manual real-browser, accessibility, target-device, or visual QA was run. The dashboard compiles and passes component/app tests.
+- SQLite budget writes are serialized locally; this is not a provider-side or cross-installation hard cap. Only one local application database is within the accounting boundary.
+
+**Gate:** Phase 07 remains in progress pending final pricing/model verification and review of the remaining limits above. Do not begin Phase 08. Wait for user approval after reporting the Phase 07 state.
+
+See [`PHASE_07_ARCHITECTURE_REVIEW.md`](PHASE_07_ARCHITECTURE_REVIEW.md), [`PHASE_07_COMPLETION_REPORT.md`](PHASE_07_COMPLETION_REPORT.md), [`DECISIONS.md`](DECISIONS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`API_REFERENCE.md`](API_REFERENCE.md), [`SECURITY.md`](SECURITY.md), [`TESTING.md`](TESTING.md), [`PROGRESS.md`](PROGRESS.md), and [`ROADMAP.md`](ROADMAP.md).

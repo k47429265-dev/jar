@@ -1,52 +1,52 @@
 # Development progress
 
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-20 (UTC)
 **Branch:** `arena/fe383269-jar`
-**Current phase:** Phase 06 — Agent Runtime and Task Planning implemented and locally validated. Stop here; do not start Phase 07 without explicit approval.
+**Current phase:** Phase 07 — Cost Management and Multi-Model Routing. Implemented and locally automated-validated; final phase gate remains open. Phase 08 has not started.
 
-## Phases 00–05
+## Prior phase verification
 
-Phases 00–05 are implemented within their documented boundaries. Historical details and actual validation records remain in `TECH_RESEARCH.md`, `TESTING.md`, and the corresponding `PHASE_0N_COMPLETION_REPORT.md` files. Phase 03/05 live-provider behavior and manual browser/device/assistive-technology QA remain unverified.
+Phase 06 — Agent Runtime and Task Planning — was reviewed against the master requirements and is complete within its documented boundary. Its finite task runtime, persisted task state, bounded approved-tool execution, task APIs/inspector, restart recovery and reconciliation have local fake-provider/controlled-tool coverage. The prior full validation was 53 backend tests, 15 frontend tests, Ruff, isolated migration/Alembic check, TypeScript and production build. Live provider use remains unverified. See `PHASE_06_COMPLETION_REPORT.md`.
 
-## Phase 06 — Agent Runtime and Task Planning
+## Phase 07 — Cost Management and Multi-Model Routing
 
 ### Implemented
 
-- Added Alembic revision `20261220_0004` with SQLite tables for agent tasks/runs, dependency-ordered steps, execution checkpoints, progress events, and nullable task/step links on existing exact-action tool approvals.
-- Added strict Pydantic task, clarification and bounded plan schemas; explicit task lifecycle and transition table; at most 12 planned steps, 24 execution iterations, two planning requests and two attempts for read-only tools.
-- Implemented a custom async state machine. Every plan step names an enabled Phase 05 tool and has its JSON arguments revalidated by the registry; permission checks and exact-action approvals happen before dispatch. No arbitrary command/code/network execution is available.
-- Added persisted progress and current-operation checkpoints, pause/resume/cancel, approval/user-input waits, task/step dependency validation, repeated-action detection, and restart recovery. Uncertain non-read-only outcomes require user reconciliation before any retry.
-- Final success requires each step to have a completed validated tool outcome and verification flag. The result summary is built from verified step summaries, not unsupported model claims.
-- Added task APIs and task-inspector UI showing saved task history, current operation, completed/pending steps, dependencies, progress events, tool errors, approval/input controls, pause/resume/cancel and reconciliation.
-- No new production dependency, agent framework, or Phase 07+ feature was added. No live/paid provider call was made.
+- Provider-neutral registry, allowlisted qualified model IDs, logical `simple`, `general`, `complex`, `planning` roles, capability/privacy metadata, complexity-aware deterministic `auto` routing and user model overrides.
+- Optional Gemini OpenAI-compatible adapter beside existing OpenAI Responses adapter; paid Gemini key and explicit paid-billing confirmation are required. Provider keys stay in backend config.
+- Effective-dated USD token price records and per-request price snapshots. Known-cost calls require an active supported price; source URL hosts are restricted to provider documentation hosts. User-entered prices are timestamped as recorded, not independently verified.
+- Integer micro-dollar budget ledger, serialized pre-request reservations, conservative input/output estimate, provider-token settlement, pending/uncertain reservations, UTC daily/monthly/per-task limits, warning thresholds and maximum output/model-call limits.
+- Task/conversation usage associations. Paid task creation and chat fail closed when provider or positive limits are missing. Fallback is off by default and may only occur before output on transient failures when configured and when price, role/capabilities, configuration and privacy classification match.
+- `/api/v1/usage` dashboard, policy, catalog/profile and effective-dated pricing endpoints. Integrated responsive usage UI includes budget/routing controls, provider configuration/privacy status, cost breakdown and recent ledger.
+- ADR-0015 plus `PHASE_07_ARCHITECTURE_REVIEW.md`, this phase gate, and a detailed `PHASE_07_COMPLETION_REPORT.md`.
 
-### Validation recorded
+### Automated validation run
 
-- Backend: **53 passed** via `.venv/bin/pytest -q`; Ruff check and format check passed.
-- Migration: isolated temporary SQLite database upgraded to `20261220_0004 (head)`; `alembic check` reported “No new upgrade operations detected.”
-- Frontend: **15 passed** in 5 Vitest files; TypeScript typecheck and Vite production build passed.
-- Tests cover multi-step execution/dependencies, cancellation, pause/resume, approval state across restart, clarification wait/resume, recovery/reconciliation, duplicate-action blocking, bounded read-only retries, visible failures, durable task/event history and invalid dependency rejection.
-- The above are local/fake-provider/controlled-tool checks. OpenAI strict plan-schema acceptance, model availability/entitlement, live request, cost and network behavior are unverified.
+- Backend from `backend/`: Ruff format check passed, Ruff lint passed, **62 pytest tests passed**.
+- Fresh isolated SQLite migration to Alembic head passed; metadata matched all **16** tables; `alembic check`: “No new upgrade operations detected.”
+- Frontend from `frontend/`: **16 Vitest tests passed** in 5 files; TypeScript typecheck passed; Vite production build passed.
+- No new production dependency was added; all provider tests use fake credentials/controlled clients and no network or paid call.
 
-See [`PHASE_06_ARCHITECTURE_REVIEW.md`](PHASE_06_ARCHITECTURE_REVIEW.md), [`PHASE_06_COMPLETION_REPORT.md`](PHASE_06_COMPLETION_REPORT.md), and [`TESTING.md`](TESTING.md).
+### Still open / limits
 
-## Validation limitations and security notes
-
-- Runner: Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8; this is not confirmed as the user's laptop. Python 3.14 and Node 24 remain unverified here.
-- No live provider calls or paid operations; no real credentials or approved workspace roots were added.
-- Task requests, user clarification, and validated tool arguments (including requested file contents) are persisted in local SQLite, which is not encrypted at rest. Raw tool outputs are not stored. Keep credentials out and protect the OS account/disk.
-- Waiting-for-user-input has no automatic expiry; users can cancel. Approvals keep the Phase 05 expiry policy. Ambiguous consequential work remains blocked until explicit reconciliation.
-- No manual real-browser, axe/screen-reader, target-device or hardware/performance review was run.
+- Recheck current model identifiers/capabilities and the seeded official prices against their provider documentation before real use; provider pages and prices change. No model-price values are a guarantee of account eligibility or final billing.
+- No live OpenAI/Gemini schema compatibility, account entitlement, network failure, provider-reported usage, invoice reconciliation, retention behavior, taxes, or non-token charges were tested. No live/paid call was made.
+- The usage ledger is local to this SQLite install. It cannot impose provider-side/account-wide caps and estimates do not guarantee a final charge; unknown-cost models are blocked and ambiguous calls keep their reservations.
+- Manual browser/accessibility/device validation remains unrun. Local frontend tests, typecheck and build pass.
+- Phase 07 is therefore **in progress pending final current-price/model verification and final integration review**. Do not begin Phase 08; wait for user approval.
 
 ## Phase ledger
 
 | Phase | Name | Status |
 |---:|---|---|
-| 00 | Research and Technical Validation | Complete |
+| 00 | Research and Technical Validation | Complete; current provider facts may change |
 | 01 | Foundation and Repository Setup | Complete on documented runner |
 | 02 | Database and Persistence | Complete on documented runner |
-| 03 | AI Provider and Chat Engine | Implemented and fake-provider validated; live-provider acceptance not verified |
-| 04 | User Interface and Design System | Implemented; manual browser/target-device QA outstanding |
-| 05 | Typed Tools, Permissions and Approvals | Implemented; automated checks pass; see report |
-| 06 | Agent Runtime and Task Planning | Implemented; automated checks pass; live provider and manual UI verification outstanding |
-| 07–20 | Per master specification | Not started; stop after Phase 06 |
+| 03 | AI Provider and Chat Engine | Implemented/fake-provider validated; live behavior unverified |
+| 04 | User Interface and Design System | Implemented; manual device/accessibility review outstanding |
+| 05 | Typed Tools, Permissions and Approvals | Implemented; automated checks pass |
+| 06 | Agent Runtime and Task Planning | Complete locally; see Phase 06 report; live provider/manual UI behavior unverified |
+| 07 | Cost Management and Multi-Model Routing | Implemented and automated-validated; final gate open |
+| 08–20 | Per master specification | Not started; Phase 08 awaits approval |
+
+For runner and security context, see `TESTING.md`, `SECURITY.md`, `TECH_RESEARCH.md`, `DECISIONS.md`, `CURRENT_PHASE.md`, and the phase completion/review records.

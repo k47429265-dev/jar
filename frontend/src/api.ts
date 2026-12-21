@@ -31,14 +31,98 @@ export type AppSettings = {
 
 export type ChatConfiguration = {
   configured: boolean;
-  provider: "openai";
+  provider: string;
   models: Array<{
     id: string;
-    provider: "openai";
+    provider: string;
     label: string;
-    capabilities: Array<"text" | "streaming" | "tools">;
+    capabilities: string[];
+    configured: boolean;
+    privacy_class: string;
+    privacy_notice: string;
   }>;
   default_model_id: string;
+  budget_configured: boolean;
+  fallback_enabled: boolean;
+};
+
+export type UsagePolicy = {
+  daily_limit_usd: string;
+  monthly_limit_usd: string;
+  task_limit_usd: string;
+  max_output_tokens: number;
+  max_model_calls_per_task: number;
+  warning_thresholds: number[];
+  role_models: Record<string, string>;
+  fallback_enabled: boolean;
+  fallback_models: Record<string, string>;
+  complexity_threshold: number;
+};
+
+export type UsageModel = {
+  id: string;
+  provider: string;
+  model_id: string;
+  label: string;
+  roles: string[];
+  capabilities: string[];
+  privacy_class: string;
+  privacy_notice: string;
+  max_context_tokens: number;
+  max_output_tokens: number;
+  enabled: boolean;
+  configured: boolean;
+  price: null | {
+    input_usd_per_million: string;
+    output_usd_per_million: string;
+    cached_input_usd_per_million: string;
+    source_url: string;
+    effective_from: string;
+    effective_until: string | null;
+    recorded_at: string;
+  };
+};
+
+export type UsageDashboardData = {
+  configured: boolean;
+  currency: "USD";
+  limits: {
+    daily_usd: string;
+    monthly_usd: string;
+    task_usd: string;
+    max_output_tokens: number;
+    max_model_calls_per_task: number;
+    warning_thresholds: number[];
+    fallback_enabled: boolean;
+    role_models: Record<string, string>;
+    fallback_models: Record<string, string>;
+    complexity_threshold: number;
+  };
+  today: { confirmed_usd: string; estimated_usd: string; pending_or_uncertain_usd: string; used_usd: string; remaining_usd: string; limit_usd: string };
+  month: { confirmed_usd: string; estimated_usd: string; pending_or_uncertain_usd: string; used_usd: string; remaining_usd: string; limit_usd: string };
+  warnings: string[];
+  by_provider: Array<{ provider: string; estimated_usd: string }>;
+  by_model: Array<{ model: string; estimated_usd: string }>;
+  most_expensive_tasks: Array<{ scope_id: string; estimated_usd: string }>;
+  recent: Array<{
+    id: string;
+    provider: string;
+    model_id: string;
+    operation: string;
+    task_id: string | null;
+    conversation_id: string | null;
+    status: string;
+    input_tokens: number | null;
+    output_tokens: number | null;
+    estimated_usd: string;
+    confirmed_usd: string | null;
+    reserved_usd: string;
+    currency: string;
+    latency_ms: number | null;
+    error_code: string | null;
+    estimate_basis: string;
+    created_at: string;
+  }>;
 };
 
 export type ChatStreamError = {

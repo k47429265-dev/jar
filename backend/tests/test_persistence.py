@@ -51,6 +51,10 @@ def test_migration_initializes_empty_database_and_seeds_safe_settings(database: 
         "task_steps",
         "tool_approvals",
         "tool_audit_records",
+        "usage_policy",
+        "model_profiles",
+        "model_prices",
+        "usage_records",
     }
     with database.engine.connect() as connection:
         assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1

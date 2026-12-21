@@ -17,6 +17,7 @@ from app.api import router as persistence_router
 from app.chat import ProviderFailure
 from app.chat_api import router as chat_router
 from app.config import Settings
+from app.costs import ensure_cost_catalog
 from app.database import Database
 from app.logging_config import configure_logging
 from app.schemas import HealthResponse
@@ -28,6 +29,7 @@ from app.services import (
     UnsupportedSettingError,
 )
 from app.task_api import router as task_router
+from app.usage_api import router as usage_router
 
 logger = logging.getLogger("jarvis.persistence")
 
@@ -48,6 +50,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         try:
             app_database.migrate()
+            ensure_cost_catalog(app_database, app_settings)
         except Exception as exc:
             logger.error("database initialization failed (%s)", type(exc).__name__)
             app_database.dispose()
@@ -86,6 +89,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     application.include_router(persistence_router)
     application.include_router(chat_router)
     application.include_router(task_router)
+    application.include_router(usage_router)
 
     @application.exception_handler(ProviderFailure)
     async def provider_failure(_: Request, exc: ProviderFailure) -> JSONResponse:

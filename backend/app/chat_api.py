@@ -7,7 +7,7 @@ import json
 import logging
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -19,13 +19,19 @@ from app.chat import (
     ChatDelta,
     ChatFinished,
     ChatTurn,
-    OpenAIResponsesProvider,
     ProviderFailure,
     build_bounded_context,
 )
 from app.config import Settings
-from app.models import ToolApproval
-from app.schemas import ChatConfigurationRead, ChatRequest, contains_credential_like_value
+from app.costs import UsageScope, budget_snapshot, list_model_choices
+from app.models import ToolApproval, UsagePolicy
+from app.provider_runtime import ProviderRegistry
+from app.schemas import (
+    ChatConfigurationRead,
+    ChatModelRead,
+    ChatRequest,
+    contains_credential_like_value,
+)
 from app.services import ConversationService, ConversationServiceInterface
 from app.sqlalchemy_repositories import (
     SqlAlchemyConversationRepository,
@@ -66,6 +72,18 @@ def _event(name: str, payload: dict[str, object]) -> bytes:
     return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode()
 
 
+def _sum_usage(total, current):
+    if current is None:
+        return total
+    if total is None:
+        return current
+    return type(current)(
+        input_tokens=(total.input_tokens or 0) + (current.input_tokens or 0),
+        output_tokens=(total.output_tokens or 0) + (current.output_tokens or 0),
+        cached_input_tokens=(total.cached_input_tokens or 0) + (current.cached_input_tokens or 0),
+    )
+
+
 class ToolApprovalDecision(BaseModel):
     """Human decision for one pending exact-action tool approval."""
 
@@ -97,24 +115,36 @@ def decide_tool_approval(
 
 @router.get("/chat/configuration", response_model=ChatConfigurationRead, tags=["chat"])
 def chat_configuration(request: Request) -> ChatConfigurationRead:
-    """Expose model choices and a boolean readiness signal only, never key material."""
+    """Expose safe model metadata, provider readiness, and whether spend is enabled."""
     settings: Settings = request.app.state.settings
-    models = list(dict.fromkeys(settings.openai_models))
-    default_model = settings.openai_model if settings.openai_model in models else models[0]
-    return ChatConfigurationRead(
-        configured=bool(settings.openai_api_key and settings.openai_api_key.get_secret_value()),
-        provider="openai",
-        default_model_id=default_model,
-        models=[
-            {
-                "id": model_id,
-                "provider": "openai",
-                "label": model_id,
-                "capabilities": ["text", "streaming", "tools"],
-            }
-            for model_id in models
-        ],
-    )
+    session = request.app.state.database.session_factory()
+    try:
+        choices = list_model_choices(session, settings)
+        policy = session.get(UsagePolicy, 1)
+        budget = budget_snapshot(session)
+        model_items = [
+            ChatModelRead(
+                id=choice.qualified_id,
+                provider=choice.provider,
+                label=choice.label,
+                capabilities=sorted(choice.capabilities),
+                configured=choice.configured and choice.enabled,
+                privacy_class=choice.privacy_class,
+                privacy_notice=choice.privacy_notice,
+            )
+            for choice in choices
+            if choice.enabled
+        ]
+        return ChatConfigurationRead(
+            configured=any(item.configured for item in model_items),
+            provider="multiple",
+            default_model_id="auto",
+            models=model_items,
+            budget_configured=bool(budget.get("configured")),
+            fallback_enabled=bool(policy and policy.fallback_enabled),
+        )
+    finally:
+        session.close()
 
 
 @router.post("/conversations/{conversation_id}/chat", tags=["chat"])
@@ -127,25 +157,16 @@ def stream_chat(
     """Persist the user's turn, then stream normalized deltas and save only completion."""
     chat_request = payload
     settings: Settings = request.app.state.settings
-    if not settings.openai_api_key or not settings.openai_api_key.get_secret_value():
+    budget_session = request.app.state.database.session_factory()
+    try:
+        budget = budget_snapshot(budget_session)
+    finally:
+        budget_session.close()
+    if not budget.get("configured"):
         raise ProviderFailure(
-            "provider_not_configured",
-            "Configure OPENAI_API_KEY in the backend environment to use model chat.",
+            "budget_not_configured",
+            "Set positive daily, monthly, and per-task USD limits before provider use.",
         )
-    allowed_models = list(dict.fromkeys(settings.openai_models))
-    if chat_request.model_id not in allowed_models:
-        raise ProviderFailure("model_not_available", "The selected model is not available.")
-
-    service = _service(session)
-    # Save the submitted user turn before opening the provider stream. This remains useful
-    # even when the provider is unavailable or the browser cancels generation.
-    service.add_message(conversation_id, role="user", content=chat_request.content)
-    history = service.list_recent_messages(conversation_id, limit=30)
-    turns = build_bounded_context(
-        [ChatTurn(role=item.role, content=item.content) for item in history]
-    )
-    provider = OpenAIResponsesProvider(settings.openai_api_key.get_secret_value())
-
     registry = create_tool_registry(settings.enabled_tools)
     context = ToolContext(tuple(settings.approved_workspaces), ProjectCatalog())
     provider_tools = [
@@ -158,11 +179,37 @@ def stream_chat(
         }
         for definition in registry.provider_definitions(context)
     ]
+    scope = UsageScope(
+        scope_id=f"chat:{uuid4()}",
+        operation="chat_generation",
+        conversation_id=str(conversation_id),
+    )
+    provider = ProviderRegistry(request.app.state.database, settings).create(
+        chat_request.model_id,
+        role="chat",
+        complexity_text=chat_request.content,
+        scope=scope,
+        require_tools=bool(provider_tools),
+    )
+    service = _service(session)
+    # The local user turn is saved only after provider, privacy, price and budget preflight.
+    service.add_message(conversation_id, role="user", content=chat_request.content)
+    history = service.list_recent_messages(conversation_id, limit=30)
+    turns = build_bounded_context(
+        [ChatTurn(role=item.role, content=item.content) for item in history]
+    )
 
     async def response_events() -> AsyncIterator[bytes]:
         text_parts: list[str] = []
         try:
-            yield _event("start", {"model_id": chat_request.model_id})
+            yield _event(
+                "start",
+                {
+                    "model_id": provider.choice.qualified_id,
+                    "requested_model_id": chat_request.model_id,
+                    "privacy_class": provider.choice.privacy_class,
+                },
+            )
             usage = None
             tool_mode = hasattr(provider, "complete_with_tools") or hasattr(
                 provider, "stream_with_tools"
@@ -174,7 +221,7 @@ def stream_chat(
                         text_parts.append(item.text)
                         yield _event("delta", {"text": item.text})
                     elif isinstance(item, ChatFinished):
-                        usage = item.usage
+                        usage = _sum_usage(usage, item.usage)
             else:
                 input_items: list[dict[str, object]] = [
                     {"role": turn.role, "content": turn.content} for turn in turns
@@ -201,7 +248,7 @@ def stream_chat(
                         result = await provider.complete_with_tools(
                             input_items, chat_request.model_id, provider_tools
                         )
-                    usage = result.usage
+                    usage = _sum_usage(usage, result.usage)
                     if result.text:
                         text_parts.append(result.text)
                         yield _event("delta", {"text": result.text})
@@ -398,7 +445,7 @@ def stream_chat(
                 saved = _service(persistence_session).add_assistant_response(
                     conversation_id,
                     content=content,
-                    model_id=chat_request.model_id,
+                    model_id=provider.used_choice.qualified_id,
                     input_tokens=usage.input_tokens if usage else None,
                     output_tokens=usage.output_tokens if usage else None,
                 )

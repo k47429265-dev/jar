@@ -74,7 +74,12 @@ class Settings(BaseSettings):
     data_dir: Path = Field(default_factory=default_data_dir)
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
     openai_model: str = "gpt-6-luna"
-    openai_models: list[str] = Field(default_factory=lambda: ["gpt-6-luna"])
+    openai_models: list[str] = Field(default_factory=lambda: ["gpt-6-luna", "gpt-6.1-terra"])
+    gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
+    gemini_models: list[str] = Field(default_factory=lambda: ["gemini-3.6-flash"])
+    gemini_paid_billing_confirmed: bool = Field(
+        default=False, validation_alias="JARVIS_GEMINI_PAID_BILLING_CONFIRMED"
+    )
     approved_workspaces: list[ApprovedWorkspace] = Field(default_factory=list)
     enabled_tools: list[str] = Field(default_factory=lambda: list(_DEFAULT_TOOLS))
     tool_approval_ttl_seconds: int = Field(default=300, ge=30, le=1800)
@@ -90,6 +95,14 @@ class Settings(BaseSettings):
         normalized = list(dict.fromkeys(model.strip() for model in models if model.strip()))
         if not normalized or any(len(model) > 120 for model in normalized):
             raise ValueError("At least one valid OpenAI model identifier is required")
+        return normalized
+
+    @field_validator("gemini_models")
+    @classmethod
+    def validate_gemini_models(cls, models: list[str]) -> list[str]:
+        normalized = list(dict.fromkeys(model.strip() for model in models if model.strip()))
+        if not normalized or any(len(model) > 120 for model in normalized):
+            raise ValueError("At least one valid Gemini model identifier is required")
         return normalized
 
     @field_validator("approved_workspaces")

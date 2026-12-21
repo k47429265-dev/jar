@@ -11,6 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agent_runtime import AgentRuntime, TaskCreate, TaskRuntimeError, UserInput
+from app.chat import ProviderFailure
+from app.costs import budget_snapshot
 from app.models import (
     AgentTask,
     Conversation,
@@ -19,6 +21,7 @@ from app.models import (
     TaskStepDependency,
     ToolApproval,
 )
+from app.provider_runtime import ProviderRegistry
 
 router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"])
 
@@ -124,25 +127,33 @@ def _raise_runtime_error(error: TaskRuntimeError) -> None:
 @router.post("", status_code=202)
 async def create_task(payload: TaskCreate, request: Request) -> dict[str, object]:
     settings = request.app.state.settings
-    if not settings.openai_api_key or not settings.openai_api_key.get_secret_value():
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "code": "provider_not_configured",
-                "message": "Configure the backend provider before starting a task.",
-            },
-        )
-    if payload.model_id not in settings.openai_models:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "code": "model_not_available",
-                "message": "The selected model is not available.",
-            },
-        )
     database = request.app.state.database
     session = database.session_factory()
     try:
+        budget = budget_snapshot(session)
+        if not budget.get("configured"):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "budget_not_configured",
+                    "message": (
+                        "Set positive daily, monthly, and per-task budgets before paid tasks."
+                    ),
+                },
+            )
+        try:
+            ProviderRegistry(database, settings).resolve_choice(
+                payload.model_id,
+                role="planning",
+                complexity_text=payload.request,
+                require_tools=True,
+            )
+        except ProviderFailure as exc:
+            status_code = 503 if exc.code == "provider_not_configured" else 422
+            raise HTTPException(
+                status_code=status_code,
+                detail={"code": exc.code, "message": exc.message},
+            ) from None
         if payload.conversation_id:
             conversation = session.get(Conversation, payload.conversation_id)
             if conversation is None:

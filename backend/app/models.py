@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     String,
     Text,
     TypeDecorator,
@@ -329,3 +330,151 @@ class Message(Base):
         server_default=func.current_timestamp(),
     )
     conversation: Mapped[Conversation] = relationship(back_populates="messages")
+
+
+class UsagePolicy(Base):
+    """Owner-configured spend limits and conservative routing controls."""
+
+    __tablename__ = "usage_policy"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_usage_policy_singleton"),
+        CheckConstraint("daily_limit_micros >= 0", name="ck_usage_daily_nonnegative"),
+        CheckConstraint("monthly_limit_micros >= 0", name="ck_usage_monthly_nonnegative"),
+        CheckConstraint("task_limit_micros >= 0", name="ck_usage_task_nonnegative"),
+        CheckConstraint("max_output_tokens BETWEEN 128 AND 8192", name="ck_usage_output_tokens"),
+        CheckConstraint("max_model_calls_per_task BETWEEN 1 AND 100", name="ck_usage_model_calls"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    daily_limit_micros: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    monthly_limit_micros: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    task_limit_micros: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=2048)
+    max_model_calls_per_task: Mapped[int] = mapped_column(Integer, nullable=False, default=12)
+    warning_thresholds_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="[50,75,90]", server_default=text("'[50,75,90]'")
+    )
+    role_models_json: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default='{"simple":"openai:gpt-6-luna","general":"openai:gpt-6-luna",'
+        '"complex":"openai:gpt-6.1-terra","planning":"openai:gpt-6-luna"}',
+        server_default=text("'{}'"),
+    )
+    fallback_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("0")
+    )
+    fallback_models_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="{}", server_default=text("'{}'")
+    )
+    complexity_threshold: Mapped[int] = mapped_column(Integer, nullable=False, default=900)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class ModelProfile(Base):
+    """Configurable, non-secret model capability and privacy metadata."""
+
+    __tablename__ = "model_profiles"
+    __table_args__ = (
+        UniqueConstraint("provider", "model_id", name="uq_model_profile_provider_model"),
+        Index("ix_model_profiles_enabled", "enabled", "provider"),
+        CheckConstraint("max_context_tokens > 0", name="ck_model_profile_context_positive"),
+        CheckConstraint("max_output_tokens BETWEEN 128 AND 128000", name="ck_model_profile_output"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    label: Mapped[str] = mapped_column(String(160), nullable=False)
+    roles_json: Mapped[str] = mapped_column(Text, nullable=False)
+    capabilities_json: Mapped[str] = mapped_column(Text, nullable=False)
+    privacy_class: Mapped[str] = mapped_column(String(80), nullable=False)
+    privacy_notice: Mapped[str] = mapped_column(String(400), nullable=False)
+    max_context_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class ModelPrice(Base):
+    """Effective-dated text-token pricing and its verifiable source."""
+
+    __tablename__ = "model_prices"
+    __table_args__ = (
+        Index("ix_model_prices_lookup", "provider", "model_id", "effective_from"),
+        CheckConstraint("input_usd_per_million >= 0", name="ck_model_price_input_nonnegative"),
+        CheckConstraint("output_usd_per_million >= 0", name="ck_model_price_output_nonnegative"),
+        CheckConstraint(
+            "cached_input_usd_per_million >= 0", name="ck_model_price_cache_nonnegative"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    billing_unit: Mapped[str] = mapped_column(String(32), nullable=False, default="tokens")
+    input_usd_per_million: Mapped[Any] = mapped_column(Numeric(18, 9), nullable=False)
+    output_usd_per_million: Mapped[Any] = mapped_column(Numeric(18, 9), nullable=False)
+    cached_input_usd_per_million: Mapped[Any] = mapped_column(
+        Numeric(18, 9), nullable=False, default=0
+    )
+    minimum_charge_micros: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    additional_charges_json: Mapped[str] = mapped_column(
+        Text, nullable=False, default="{}", server_default=text("'{}'")
+    )
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    source_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    effective_from: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    effective_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+    verified_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class UsageRecord(Base):
+    """One pre-call reservation and its eventual confirmed or estimated usage."""
+
+    __tablename__ = "usage_records"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('reserved','settled','uncertain','released','rejected')",
+            name="ck_usage_records_status",
+        ),
+        CheckConstraint("reserved_micros >= 0", name="ck_usage_reserved_nonnegative"),
+        Index("ix_usage_created_status", "created_at", "status"),
+        Index("ix_usage_scope_created", "budget_scope_id", "created_at"),
+        Index("ix_usage_task_created", "task_id", "created_at"),
+        Index("ix_usage_provider_model_created", "provider", "model_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    operation: Mapped[str] = mapped_column(String(40), nullable=False)
+    budget_scope_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    task_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("agent_tasks.id", ondelete="SET NULL"), nullable=True
+    )
+    conversation_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("conversations.id", ondelete="SET NULL"), nullable=True
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cached_input_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    other_units_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    reserved_micros: Mapped[int] = mapped_column(Integer, nullable=False)
+    estimated_micros: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    confirmed_micros: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    input_rate_snapshot: Mapped[Any] = mapped_column(Numeric(18, 9), nullable=False)
+    output_rate_snapshot: Mapped[Any] = mapped_column(Numeric(18, 9), nullable=False)
+    cached_rate_snapshot: Mapped[Any] = mapped_column(Numeric(18, 9), nullable=False)
+    minimum_charge_snapshot_micros: Mapped[int] = mapped_column(Integer, nullable=False)
+    pricing_source_url: Mapped[str] = mapped_column(String(500), nullable=False)
+    estimate_basis: Mapped[str] = mapped_column(String(120), nullable=False)
+    latency_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

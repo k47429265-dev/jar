@@ -2,6 +2,14 @@
 
 All notable repository changes are recorded here.
 
+## 2026-12-20 — Phase 07 cost management and multi-model routing (implementation status: in progress)
+
+- Added a provider registry, logical roles/capability/privacy profiles, deterministic `auto` routing and model overrides; added optional paid-confirmed Gemini-compatible provider using the existing SDK.
+- Added effective-dated rate records, local usage ledger and serialized budget reservations, daily/monthly/task limits, warnings, output/call caps, uncertain holds, fail-closed missing-price/config behavior and opt-in pre-output fallback.
+- Added usage/policy/model/pricing APIs and integrated Usage & budgets dashboard; production paid operations remain disabled until explicit positive budgets are saved.
+- Added ADR-0015, Phase 07 architecture and implementation reports, and updated current-phase/progress/roadmap/security/testing/API docs. No new production dependencies or live/paid provider calls.
+- Validation: backend Ruff and **62 tests**, fresh SQLite migration plus Alembic check, frontend **16 tests**, typecheck and production build passed. Current model/rate facts and live provider/billing behavior are not verified; Phase 07 remains open and Phase 08 is not started.
+
 ## 2026-12-20 — Phase 05 typed tools, permissions and approvals
 
 - Added the central typed tool registry, strict schemas, permission engine, constrained initial tools, scoped workspace read/create safeguards, credential-screened results, and execution deadlines.

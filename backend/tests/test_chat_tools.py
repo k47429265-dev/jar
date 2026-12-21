@@ -23,7 +23,7 @@ from pydantic import SecretStr
 class FakeToolProvider:
     """Return one structured calculator call, then a final model answer."""
 
-    def __init__(self, _api_key: str) -> None:
+    def __init__(self, _api_key: str, **_kwargs) -> None:
         self.calls = 0
 
     async def complete_with_tools(
@@ -63,9 +63,9 @@ class FakeToolProvider:
 def test_chat_dispatches_structured_function_calls_and_emits_safe_activity(
     database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import app.chat_api as chat_api
+    import app.provider_runtime as provider_runtime
 
-    monkeypatch.setattr(chat_api, "OpenAIResponsesProvider", FakeToolProvider)
+    monkeypatch.setattr(provider_runtime, "OpenAIResponsesProvider", FakeToolProvider)
     settings = Settings(
         environment="test",
         log_level="WARNING",
