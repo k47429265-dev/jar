@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Command, Gauge, MessageSquareText, PanelLeftClose, PanelLeftOpen, Settings, Sparkles } from "lucide-react";
 
 import { ConversationWorkspace } from "./components/ConversationWorkspace";
+import { UsageDashboard } from "./components/UsageDashboard";
 
 type ApiState = "checking" | "online" | "offline";
 type Theme = "system" | "light" | "dark";
@@ -69,7 +70,8 @@ export function App() {
 
   function navigate(section: string): void {
     setActiveSection(section);
-    document.getElementById(section === "overview" ? "overview" : "conversations")?.scrollIntoView({ behavior: lowResource ? "instant" : "smooth", block: "start" });
+    const target = section === "overview" ? "overview" : section === "usage" ? "usage-dashboard" : "conversations";
+    document.getElementById(target)?.scrollIntoView({ behavior: lowResource ? "instant" : "smooth", block: "start" });
     if (section === "settings") document.getElementById("appearance-setting")?.focus({ preventScroll: true });
   }
 
@@ -87,6 +89,9 @@ export function App() {
           </button>
           <button aria-current={activeSection === "conversations" ? "page" : undefined} className={`nav-item${activeSection === "conversations" ? " is-active" : ""}`} onClick={() => navigate("conversations")} type="button" title="Conversations">
             <MessageSquareText aria-hidden="true" size={17} /><span>Conversations</span>
+          </button>
+          <button aria-current={activeSection === "usage" ? "page" : undefined} className={`nav-item${activeSection === "usage" ? " is-active" : ""}`} onClick={() => navigate("usage")} type="button" title="Usage and budgets">
+            <Gauge aria-hidden="true" size={17} /><span>Usage & budgets</span>
           </button>
           <button aria-current={activeSection === "settings" ? "page" : undefined} className={`nav-item${activeSection === "settings" ? " is-active" : ""}`} onClick={() => navigate("settings")} type="button" title="Settings">
             <Settings aria-hidden="true" size={17} /><span>Settings</span>
@@ -109,20 +114,21 @@ export function App() {
 
       <main className="app-main" id="main-content" tabIndex={-1}>
         <header className="topbar">
-          <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeSection === "overview" ? "Overview" : activeSection === "settings" ? "Settings" : "Conversations"}</strong></div>
-          <div className="topbar-actions"><span className="phase-label">PHASE 04 · INTERFACE</span><span className="keyboard-hint"><Command aria-hidden="true" size={13} /> + ⇧ N</span><button className="mobile-low-resource" aria-pressed={lowResource} onClick={() => setLowResource((value) => !value)} type="button"><Gauge aria-hidden="true" size={15} /><span>Low-resource</span></button></div>
+          <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeSection === "overview" ? "Overview" : activeSection === "settings" ? "Settings" : activeSection === "usage" ? "Usage & budgets" : "Conversations"}</strong></div>
+          <div className="topbar-actions"><span className="phase-label">PHASE 07 · COST CONTROL</span><span className="keyboard-hint"><Command aria-hidden="true" size={13} /> + ⇧ N</span><button className="mobile-low-resource" aria-pressed={lowResource} onClick={() => setLowResource((value) => !value)} type="button"><Gauge aria-hidden="true" size={15} /><span>Low-resource</span></button></div>
         </header>
         <div className="content-column">
           <section className="welcome" id="overview" aria-labelledby="welcome-title">
             <p className="eyebrow"><Sparkles aria-hidden="true" size={13} /> YOUR PRIVATE WORKSPACE</p>
             <h1 id="welcome-title">A thoughtful assistant, kept in your control.</h1>
-            <p className="welcome-copy">Stream conversation-aware responses through the server-configured AI provider. Your conversation history stays in the local JARVIS database.</p>
+            <p className="welcome-copy">Use privacy-gated model routing with explicit local spend limits. Conversations and the usage ledger stay in the local JARVIS database.</p>
           </section>
           <section className="status-card" aria-labelledby="service-title">
             <div className="status-card-copy"><p className="eyebrow">SYSTEM CHECK</p><h2 id="service-title">Local API</h2><p className="service-detail">Connection to the versioned health endpoint</p></div>
             <div className="status-action"><p className={`connection-state connection-state--${apiState}`} role="status"><span className="status-dot" aria-hidden="true" />{apiState === "checking" ? "Checking service…" : apiState === "online" ? "Connected" : "Not connected"}</p>{apiState === "offline" && <button className="retry-button" onClick={() => setAttempt((value) => value + 1)} type="button">Retry connection</button>}</div>
           </section>
           <div id="conversations" className="workspace-anchor"><ConversationWorkspace onThemeChange={setTheme} /></div>
+          <UsageDashboard />
           <footer className="footer-note"><span className="footer-indicator" aria-hidden="true" /><span>Local development · Provider credentials remain on the backend</span><span className="footer-shortcuts">⌘/Ctrl + Shift + N · New conversation&nbsp;&nbsp; | &nbsp;&nbsp;⌘/Ctrl + Shift + L · Focus chat</span></footer>
         </div>
       </main>

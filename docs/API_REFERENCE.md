@@ -1,6 +1,6 @@
 # API reference
 
-**Status:** Phases 01–06 implement local health, persisted conversations/messages/preferences, normalized OpenAI Responses chat, typed tool dispatch, scoped workspace operations, exact-action approvals, and durable bounded tasks.
+**Status:** Phases 01–07 implement local health, persisted conversations/messages/preferences, normalized multi-provider chat, typed tool dispatch, scoped workspace operations, exact-action approvals, durable bounded tasks, local cost controls and usage dashboard. Phase 07 is complete within its local acceptance scope; live provider and manual UI validation remain unverified. See its completion report.
 **Base path:** `/api/v1`
 **Updated:** 2026-12-20.
 
@@ -48,11 +48,11 @@ Returns messages in chronological order with the same `{ items, limit, offset, h
 
 ### `GET /api/v1/chat/configuration`
 
-Returns `{ "configured": false, "provider": "openai", "default_model_id": "gpt-6-luna", "models": [{"id":"gpt-6-luna","provider":"openai","label":"gpt-6-luna","capabilities":["text","streaming","tools"]}] }` when no key is set. `configured` is only a boolean. The backend reads `OPENAI_API_KEY`; it is never returned, sent to the browser, persisted in settings, or included in errors. The default model and allowlist can be configured using `JARVIS_OPENAI_MODEL` and JSON-list `JARVIS_OPENAI_MODELS`.
+Returns `{ "configured": false, "provider": "multiple", "default_model_id": "auto", "budget_configured": false, "fallback_enabled": false, "models": [...] }` when no eligible provider/budget is available. Each model item includes qualified ID (`provider:model`), safe label, capabilities, configuration status and privacy notice. The backend reads `OPENAI_API_KEY`; Gemini additionally needs `GEMINI_API_KEY` and `JARVIS_GEMINI_PAID_BILLING_CONFIRMED=true`. Secrets are never returned, sent to the browser, persisted in settings, or included in errors. Model allowlists are `JARVIS_OPENAI_MODELS` and `JARVIS_GEMINI_MODELS` JSON lists. `configured` indicates at least one enabled model with its required backend configuration; it does not mean budget is enabled.
 
 ### `POST /api/v1/conversations/{conversation_id}/chat`
 
-Body: `{ "content": "...", "model_id": "gpt-6-luna" }`. Content is bounded to 20,000 characters and common credential-like patterns are rejected. The selected model must be on the backend allowlist. The user turn is saved before provider streaming. The backend sends up to the latest 30 conversation turns, with a 60,000-character total input cap, sets Responses API `store: false`, and bounds output to 4,096 tokens.
+Body: `{ "content": "...", "model_id": "auto" }` (or an explicit qualified ID such as `openai:gpt-6-luna`). Content is bounded to 20,000 characters and common credential-like patterns are rejected. The model must resolve through the backend allowlist, satisfy configured capability/price checks, and have positive local daily/monthly/task limits. The user turn is saved before provider streaming. The provider adapter bounds context/output and records a pre-call budget reservation before requesting inference.
 
 Successful response: `Content-Type: text/event-stream`. Events are newline-delimited SSE records with JSON `data`:
 
@@ -69,11 +69,11 @@ Common normalized error codes include `provider_not_configured`, `model_not_avai
 
 ## Durable task runtime (Phase 06)
 
-Task endpoints use the local task runtime and persist state in the same file-backed SQLite database. Task planning/execution is asynchronous; no task execution is tied to the lifetime of the creating HTTP request. Create requires a configured backend provider and a model ID in the existing server-side allowlist. No provider request is made by tests unless a test explicitly injects a fake; no live provider path has been verified.
+Task endpoints use the local task runtime and persist state in the same file-backed SQLite database. Task planning/execution is asynchronous; no task execution is tied to the lifetime of the creating HTTP request. Creation requires positive daily/monthly/task budgets and an available, priced, planning-capable configured model from the backend allowlist. Provider requests made during task planning are reserved and metered against the task scope. Automated tests use fake credentials/providers; no live provider path has been verified.
 
 ### `POST /api/v1/tasks` (202 Accepted)
 
-Body: `{ "request": "...", "model_id": "...", "conversation_id": "optional UUID" }`. Task request text is bounded to 20,000 characters and common credential-like patterns are rejected. Returns the task detail shape with initial `queued` state. An optional conversation must exist.
+Body: `{ "request": "...", "model_id": "auto" | "provider:model", "conversation_id": "optional UUID" }`. Task request text is bounded to 20,000 characters and common credential-like patterns are rejected. Positive daily/monthly/task budgets and a configured, priced, planning-capable model with tool/schema capabilities are required before a task is queued. Returns the task detail shape with initial `queued` state. An optional conversation must exist.
 
 ### `GET /api/v1/tasks?conversation_id={uuid}&limit=30&offset=0`
 
@@ -101,7 +101,33 @@ Body `{ "resolution": "confirmed_completed" | "confirmed_not_completed", "eviden
 
 Returns up to 200 sanitized progress events with increasing integer IDs. Clients can poll after the last received ID. The current task inspector refreshes task detail and saved progress periodically.
 
-Plans are limited to 12 steps, dependencies must reference valid earlier/later plan IDs without cycles and are topologically ordered before persistence, runtime iterations are capped at 24, planning at two attempts per clarification cycle, and read-only tool retries at two. Every operation must name an enabled Phase 05 registry tool; the runtime validates its JSON arguments, scopes and approval immediately before execution. Non-read-only operations with uncertain results stop for reconciliation rather than retrying. Final summaries describe only steps completed with validated outcomes and verification flags. There is no task cost ledger/budget feature in Phase 06.
+Plans are limited to 12 steps, dependencies must reference valid earlier/later plan IDs without cycles and are topologically ordered before persistence, runtime iterations are capped at 24, planning at two attempts per clarification cycle, and read-only tool retries at two. Every operation must name an enabled Phase 05 registry tool; the runtime validates its JSON arguments, scopes and approval immediately before execution. Non-read-only operations with uncertain results stop for reconciliation rather than retrying. Final summaries describe only steps completed with validated outcomes and verification flags. Phase 07 now associates provider request estimates/reservations with task IDs. See the usage endpoints below. This local ledger is not provider billing reconciliation.
+
+## Cost management and model routing (Phase 07)
+
+Provider keys are backend environment settings only. `OPENAI_API_KEY` enables the configured OpenAI model allowlist. Gemini requires `GEMINI_API_KEY` plus `JARVIS_GEMINI_PAID_BILLING_CONFIRMED=true`; do not use the unpaid Gemini service for task/chat content. No endpoint returns a key. Positive budgets must be configured before any paid chat/task provider call; production limits initialize to zero.
+
+### `GET /api/v1/chat/configuration`
+
+Returns configured/readiness state, safe model IDs/labels/capabilities/privacy notices, default `auto` routing selection, budget readiness, and fallback-enabled state. It never returns credentials.
+
+### `GET /api/v1/usage/dashboard?limit=50`
+
+Returns UTC daily/monthly estimated, confirmed, pending/uncertain and remaining totals; warnings; provider/model/task breakdowns; and recent provider request records. `limit` is 1–200. Token-derived amounts remain estimates. A local reservation is not a guarantee of final provider charges.
+
+### `GET /api/v1/usage/policy` and `PATCH /api/v1/usage/policy`
+
+GET returns budget readiness and current limits. PATCH accepts one or more of `daily_limit_usd`, `monthly_limit_usd`, `task_limit_usd`, `max_output_tokens`, `max_model_calls_per_task`, increasing `warning_thresholds`, `role_models`, `fallback_enabled`, `fallback_models`, and `complexity_threshold`. Amounts are USD decimals; production daily/monthly/task budgets must all be positive for paid calls. Model IDs are `provider:model`. An invalid model route is rejected at runtime rather than falling through to an arbitrary provider. Fallback defaults off and applies only to an eligible pre-output transient failure.
+
+### `GET /api/v1/usage/models` and `PATCH /api/v1/usage/models/{provider}/{model_id}`
+
+Catalog returns supported profiles, role/capability/privacy metadata, backend configuration status and active price, plus future effective prices. PATCH edits an existing allowlisted profile's enabled state, roles, capabilities, privacy label/notice, context and output metadata. This does not override the backend provider allowlist or privacy/key gates.
+
+### `GET /api/v1/usage/pricing` and `PUT /api/v1/usage/pricing/{provider}/{model_id}`
+
+GET returns effective-dated USD token-price entries. PUT adds a new entry with input/output/cached token rates per million, optional minimum charge, `source_url`, `effective_from`, and optional `effective_until`. Sources must use provider documentation hosts (`developers.openai.com` / `platform.openai.com` for OpenAI, `ai.google.dev` / `aistudio.google.com` for Gemini). The source URL/date are recorded; values are not independently verified and are not a quote. Unsupported/non-token costs are not silently assigned a zero cost. A provider call with no active supported USD token price is blocked.
+
+Budget reservations serialize through the local SQLite usage-policy row, then settle from provider-reported token counts. Provider-reported tokens are still shown as estimates; confirmed invoice charges are unavailable. Calls with unknown outcome/usage retain a reservation until manually reconciled. These controls cover this one local database only, not other clients or a provider account-wide cap.
 
 ## Application settings
 

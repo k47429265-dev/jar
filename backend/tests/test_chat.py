@@ -47,7 +47,7 @@ class SuccessfulFake:
     last_turns: Sequence[ChatTurn] = ()
     last_model = ""
 
-    def __init__(self, _key: str) -> None:
+    def __init__(self, _key: str, **_kwargs) -> None:
         pass
 
     async def stream(
@@ -66,7 +66,7 @@ class SuccessfulFake:
 class InterruptedFake:
     """Emits a provisional fragment and then a normalized provider failure."""
 
-    def __init__(self, _key: str) -> None:
+    def __init__(self, _key: str, **_kwargs) -> None:
         pass
 
     async def stream(
@@ -92,7 +92,13 @@ def test_model_configuration_exposes_no_secret(client: TestClient, database) -> 
     assert response.status_code == 200
     body = response.json()
     assert body["configured"] is True
-    assert [model["id"] for model in body["models"]] == ["gpt-6-luna", "gpt-6.1-terra"]
+    assert [model["id"] for model in body["models"]] == [
+        "gemini:gemini-3.6-flash",
+        "openai:gpt-6-luna",
+        "openai:gpt-6.1-terra",
+    ]
+    assert body["default_model_id"] == "auto"
+    assert body["budget_configured"] is True
     assert "test-only-secret" not in response.text
     assert "api_key" not in response.text.lower()
 
@@ -100,10 +106,10 @@ def test_model_configuration_exposes_no_secret(client: TestClient, database) -> 
 def test_completed_fake_chat_uses_context_and_persists_usage(
     client: TestClient, database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import app.chat_api as chat_api
+    import app.provider_runtime as provider_runtime
 
     client = chat_client(client, database)
-    monkeypatch.setattr(chat_api, "OpenAIResponsesProvider", SuccessfulFake)
+    monkeypatch.setattr(provider_runtime, "OpenAIResponsesProvider", SuccessfulFake)
     conversation = client.post("/api/v1/conversations", json={"title": "Chat test"}).json()
     client.post(
         f"/api/v1/conversations/{conversation['id']}/messages",
@@ -112,7 +118,7 @@ def test_completed_fake_chat_uses_context_and_persists_usage(
 
     response = client.post(
         f"/api/v1/conversations/{conversation['id']}/chat",
-        json={"content": "Current question", "model_id": "gpt-6.1-terra"},
+        json={"content": "Current question", "model_id": "openai:gpt-6.1-terra"},
     )
 
     assert response.status_code == 200
@@ -127,7 +133,7 @@ def test_completed_fake_chat_uses_context_and_persists_usage(
     assert [message["role"] for message in saved] == ["user", "user", "assistant"]
     assistant = saved[-1]
     assert assistant["content"] == "Hello from JARVIS."
-    assert assistant["model_id"] == "gpt-6.1-terra"
+    assert assistant["model_id"] == "openai:gpt-6.1-terra"
     assert assistant["input_tokens"] == 17
     assert assistant["output_tokens"] == 8
 
@@ -135,10 +141,10 @@ def test_completed_fake_chat_uses_context_and_persists_usage(
 def test_chat_context_uses_only_the_latest_thirty_messages(
     client: TestClient, database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import app.chat_api as chat_api
+    import app.provider_runtime as provider_runtime
 
     client = chat_client(client, database)
-    monkeypatch.setattr(chat_api, "OpenAIResponsesProvider", SuccessfulFake)
+    monkeypatch.setattr(provider_runtime, "OpenAIResponsesProvider", SuccessfulFake)
     conversation = client.post("/api/v1/conversations", json={}).json()
     for index in range(35):
         result = client.post(
@@ -159,10 +165,10 @@ def test_chat_context_uses_only_the_latest_thirty_messages(
 def test_interrupted_stream_keeps_user_turn_but_never_saves_partial_assistant(
     client: TestClient, database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import app.chat_api as chat_api
+    import app.provider_runtime as provider_runtime
 
     client = chat_client(client, database)
-    monkeypatch.setattr(chat_api, "OpenAIResponsesProvider", InterruptedFake)
+    monkeypatch.setattr(provider_runtime, "OpenAIResponsesProvider", InterruptedFake)
     conversation = client.post("/api/v1/conversations", json={}).json()
     response = client.post(
         f"/api/v1/conversations/{conversation['id']}/chat",

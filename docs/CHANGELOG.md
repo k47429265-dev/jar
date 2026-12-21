@@ -2,6 +2,15 @@
 
 All notable repository changes are recorded here.
 
+## 2026-12-20 — Phase 07 cost management and multi-model routing (local acceptance complete)
+
+- Added a provider registry, logical roles/capability/privacy profiles, deterministic `auto` routing and model overrides; added optional paid-confirmed Gemini-compatible provider using the existing SDK.
+- Added effective-dated rate records, local usage ledger and serialized budget reservations, daily/monthly/task limits, warnings, output/call caps, uncertain holds, fail-closed missing-price/config behavior and opt-in pre-output fallback.
+- Added usage/policy/model/pricing APIs and integrated Usage & budgets dashboard; production paid operations remain disabled until explicit positive budgets are saved.
+- Added ADR-0015, Phase 07 architecture and implementation reports, and updated current-phase/progress/roadmap/security/testing/API docs. No new production dependencies or live/paid provider calls.
+- Final review rechecked official OpenAI/Gemini model, capability and pricing pages; aligned catalog context metadata and effective-dated pricing; added Gemini fake-SDK completion/stream/tool/usage tests; malformed tool outputs now retain uncertain reservations. Pricing timestamps are represented as `recorded_at`, not independently verified.
+- Validation: backend Ruff and **67 tests**, fresh SQLite migration/Alembic check (16 tables), frontend **16 tests**, typecheck, production build and `git diff --check` passed. Local Phase 07 acceptance is complete. Live provider/billing and manual browser/accessibility behavior remain unverified; Phase 08 is not started.
+
 ## 2026-12-20 — Phase 05 typed tools, permissions and approvals
 
 - Added the central typed tool registry, strict schemas, permission engine, constrained initial tools, scoped workspace read/create safeguards, credential-screened results, and execution deadlines.

@@ -214,7 +214,7 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
   async function sendChatMessage(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
     const content = draftMessage.trim();
-    if (!selectedId || !content || chatBusyRef.current || !chatConfiguration?.configured) return;
+    if (!selectedId || !content || chatBusyRef.current || !chatConfiguration?.configured || !chatConfiguration.budget_configured) return;
     chatBusyRef.current = true;
     setChatBusy(true);
     setChatError(null);
@@ -484,30 +484,35 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
                 <div className="chat-model-control">
                   {chatLoading ? (
                     <span className="storage-label" role="status">Loading chat configuration…</span>
-                  ) : chatConfiguration?.configured ? (
+                  ) : chatConfiguration?.configured && chatConfiguration.budget_configured ? (
                     <>
                       <span className="chat-connection-state" role="status">
-                        Key configured · checked on send
+                        Provider ready · local budget enabled
                       </span>
                       <label className="model-select-label">
                         <span>Model</span>
                         <select
                           aria-label="AI model"
-                          disabled={chatBusy || chatConfiguration.models.length < 2}
+                          disabled={chatBusy}
                           onChange={(event) => setSelectedModel(event.target.value)}
                           value={selectedModel}
                         >
+                          <option value="auto">Auto · route by request complexity</option>
                           {chatConfiguration.models.map((model) => (
-                            <option key={model.id} value={model.id}>
-                              {model.label}
+                            <option key={model.id} disabled={!model.configured} value={model.id}>
+                              {model.label}{model.configured ? "" : " · provider not configured"}
                             </option>
                           ))}
                         </select>
                       </label>
                     </>
+                  ) : chatConfiguration?.configured && !chatConfiguration.budget_configured ? (
+                    <span className="configuration-state" role="status">
+                      Configure positive budgets in Usage &amp; budgets before using a provider
+                    </span>
                   ) : (
                     <span className="configuration-state" role="status">
-                      Provider key not configured
+                      Configure a provider key in the backend environment
                     </span>
                   )}
                 </div>
@@ -516,7 +521,7 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
                 <Suspense fallback={<p className="chat-state" role="status">Loading task inspector…</p>}>
                   <TaskInspector
                     conversationId={selectedId}
-                    configured={Boolean(chatConfiguration?.configured)}
+                    configured={Boolean(chatConfiguration?.configured && chatConfiguration.budget_configured)}
                     modelId={selectedModel}
                   />
                 </Suspense>
@@ -550,8 +555,11 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
               )}
               {!chatLoading && chatConfiguration && !chatConfiguration.configured && (
                 <p className="chat-state">
-                  Add <code>OPENAI_API_KEY</code> to the backend environment to enable streaming chat. The key is never sent to the browser.
+                  Configure an allowlisted backend provider. Keys remain on the backend and are never sent to the browser.
                 </p>
+              )}
+              {!chatLoading && chatConfiguration?.configured && !chatConfiguration.budget_configured && (
+                <p className="chat-state">Set positive daily, monthly, and per-task budgets in Usage &amp; budgets before a paid model request can run.</p>
               )}
               <p className="sr-only" aria-live="polite">{chatBusy ? "JARVIS is generating a response." : partialDraft ? "The response is incomplete and was not saved." : ""}</p>
               <div className="message-list">
@@ -625,7 +633,7 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
                   ) : (
                     <button
                       className="primary-button"
-                      disabled={working || chatLoading || !chatConfiguration?.configured || !draftMessage.trim()}
+                      disabled={working || chatLoading || !chatConfiguration?.configured || !chatConfiguration.budget_configured || !draftMessage.trim()}
                       type="submit"
                     >
                       Send message

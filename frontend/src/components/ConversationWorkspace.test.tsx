@@ -7,7 +7,7 @@ function response(payload: unknown, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => payload };
 }
 
-function createPersistenceMock(configured = true, failChat = false, approvalEvents = false) {
+function createPersistenceMock(configured = true, failChat = false, approvalEvents = false, budgetConfigured = true) {
   const conversations = [
     {
       id: "conversation-1",
@@ -43,11 +43,13 @@ function createPersistenceMock(configured = true, failChat = false, approvalEven
     if (url.pathname === "/api/v1/chat/configuration" && method === "GET") {
       return response({
         configured,
-        provider: "openai",
-        default_model_id: "gpt-6-luna",
+        provider: "multiple",
+        default_model_id: "auto",
+        budget_configured: budgetConfigured,
+        fallback_enabled: false,
         models: [
-          { id: "gpt-6-luna", provider: "openai", label: "gpt-6-luna", capabilities: ["text", "streaming"] },
-          { id: "gpt-6.1-terra", provider: "openai", label: "gpt-6.1-terra", capabilities: ["text", "streaming"] },
+          { id: "openai:gpt-6-luna", provider: "openai", label: "gpt-6-luna", capabilities: ["text", "streaming", "tools", "structured_outputs"], configured, privacy_class: "api_no_training_default", privacy_notice: "OpenAI API use." },
+          { id: "openai:gpt-6.1-terra", provider: "openai", label: "gpt-6.1-terra", capabilities: ["text", "streaming", "tools", "structured_outputs"], configured, privacy_class: "api_no_training_default", privacy_notice: "OpenAI API use." },
         ],
       });
     }
@@ -231,7 +233,7 @@ describe("ConversationWorkspace", () => {
       "/api/v1/conversations/conversation-2/chat",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ content: "What is new?", model_id: "gpt-6-luna" }),
+        body: JSON.stringify({ content: "What is new?", model_id: "auto" }),
       }),
     );
 
@@ -267,15 +269,26 @@ describe("ConversationWorkspace", () => {
     expect(screen.getByText(/incomplete draft, not saved/)).toBeTruthy();
   });
 
+  it("blocks chat when the provider is configured but spend limits remain zero", async () => {
+    const { fetchMock } = createPersistenceMock(true, false, false, false);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ConversationWorkspace />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Saved conversation" }));
+    expect(await screen.findByText(/Set positive daily, monthly, and per-task budgets/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send message" })).toHaveProperty("disabled", true);
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith("/chat"))).toHaveLength(0);
+  });
+
   it("clearly disables chat when the backend has no provider key", async () => {
     const { fetchMock } = createPersistenceMock(false);
     vi.stubGlobal("fetch", fetchMock);
     render(<ConversationWorkspace />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Saved conversation" }));
-    expect(await screen.findByText("Provider key not configured")).toBeTruthy();
+    expect(await screen.findByText(/Configure an allowlisted backend provider/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send message" })).toHaveProperty("disabled", true);
-    expect(screen.getByText("OPENAI_API_KEY")).toBeTruthy();
+    expect(screen.getByText(/Keys remain on the backend/)).toBeTruthy();
   });
 
   it("can collapse history while keeping the settings controls available", async () => {

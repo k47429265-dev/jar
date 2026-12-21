@@ -15,8 +15,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.chat import OpenAIResponsesProvider, ProviderFailure
+from app.chat import ProviderFailure
 from app.config import Settings
+from app.costs import UsageScope
 from app.database import Database
 from app.models import (
     AgentRun,
@@ -27,6 +28,7 @@ from app.models import (
     TaskStepDependency,
     ToolApproval,
 )
+from app.provider_runtime import ProviderRegistry
 from app.schemas import contains_credential_like_value
 from app.tool_permissions import ApprovalService, record_tool_outcome
 from app.tools import (
@@ -187,7 +189,7 @@ class AgentRuntime:
     ) -> None:
         self.database = database
         self.settings = settings
-        self.provider_factory = provider_factory or OpenAIResponsesProvider
+        self.provider_factory = provider_factory
         self.registry_factory = registry_factory or (
             lambda cfg: create_tool_registry(cfg.enabled_tools)
         )
@@ -625,12 +627,30 @@ class AgentRuntime:
                 if not await self._await_user_input_or_cancel(task_id):
                     return
             has_plan = self._has_steps(task_id)
-            provider = (
-                self.provider_factory(self.settings.openai_api_key.get_secret_value())
-                if not has_plan
-                or initial_state in {TaskState.PLANNING.value, TaskState.WAITING_FOR_INPUT.value}
-                else None
-            )
+            if not has_plan or initial_state in {
+                TaskState.PLANNING.value,
+                TaskState.WAITING_FOR_INPUT.value,
+            }:
+                if self.provider_factory is not None:
+                    # Test-only controlled providers keep the same adapter seam as earlier phases.
+                    provider = self.provider_factory(
+                        self.settings.openai_api_key.get_secret_value()
+                        if self.settings.openai_api_key
+                        else ""
+                    )
+                else:
+                    provider = ProviderRegistry(self.database, self.settings).create(
+                        model_id,
+                        role="planning",
+                        complexity_text=task.request_text,
+                        scope=UsageScope(
+                            scope_id=task_id,
+                            operation="task_planning",
+                            task_id=task_id,
+                            conversation_id=task.conversation_id,
+                        ),
+                        require_tools=True,
+                    )
             run = AgentRun(
                 id=str(uuid4()),
                 task_id=task_id,

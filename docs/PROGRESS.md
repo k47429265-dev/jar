@@ -1,52 +1,61 @@
 # Development progress
 
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-20 (UTC)
 **Branch:** `arena/fe383269-jar`
-**Current phase:** Phase 06 — Agent Runtime and Task Planning implemented and locally validated. Stop here; do not start Phase 07 without explicit approval.
+**Current phase:** Phase 07 — Cost Management and Multi-Model Routing. Local acceptance criteria complete; provider-live and manual UI verification remain limitations. Phase 08 has not started and requires explicit user approval.
 
-## Phases 00–05
+## Prior phase verification
 
-Phases 00–05 are implemented within their documented boundaries. Historical details and actual validation records remain in `TECH_RESEARCH.md`, `TESTING.md`, and the corresponding `PHASE_0N_COMPLETION_REPORT.md` files. Phase 03/05 live-provider behavior and manual browser/device/assistive-technology QA remain unverified.
+Phase 06 — Agent Runtime and Task Planning — is complete within its documented local boundary. Its finite task runtime, persisted task state, bounded approved-tool execution, APIs/inspector, restart recovery and reconciliation have fake-provider/controlled-tool coverage. Prior validation passed: 53 backend tests, 15 frontend tests, Ruff, isolated migration/Alembic check, typecheck and production build. See `PHASE_06_COMPLETION_REPORT.md`.
 
-## Phase 06 — Agent Runtime and Task Planning
+## Phase 07 — Cost Management and Multi-Model Routing
 
-### Implemented
+### Delivered
 
-- Added Alembic revision `20261220_0004` with SQLite tables for agent tasks/runs, dependency-ordered steps, execution checkpoints, progress events, and nullable task/step links on existing exact-action tool approvals.
-- Added strict Pydantic task, clarification and bounded plan schemas; explicit task lifecycle and transition table; at most 12 planned steps, 24 execution iterations, two planning requests and two attempts for read-only tools.
-- Implemented a custom async state machine. Every plan step names an enabled Phase 05 tool and has its JSON arguments revalidated by the registry; permission checks and exact-action approvals happen before dispatch. No arbitrary command/code/network execution is available.
-- Added persisted progress and current-operation checkpoints, pause/resume/cancel, approval/user-input waits, task/step dependency validation, repeated-action detection, and restart recovery. Uncertain non-read-only outcomes require user reconciliation before any retry.
-- Final success requires each step to have a completed validated tool outcome and verification flag. The result summary is built from verified step summaries, not unsupported model claims.
-- Added task APIs and task-inspector UI showing saved task history, current operation, completed/pending steps, dependencies, progress events, tool errors, approval/input controls, pause/resume/cancel and reconciliation.
-- No new production dependency, agent framework, or Phase 07+ feature was added. No live/paid provider call was made.
+- Provider-neutral registry and qualified model IDs; logical roles, capability/privacy metadata, explicit overrides, deterministic economical/complexity routing, and optional Gemini through the existing SDK's official OpenAI-compatible endpoint.
+- Paid Gemini is only available with backend key configuration and explicit paid-billing confirmation. Keys and confirmation values remain server-side.
+- Effective-dated USD rates, source links, recorded timestamps, per-request immutable rate snapshots, local usage ledger, task/conversation association, integer micro-dollar accounting, bounded estimates, usage settlement, and explicit estimate labeling.
+- Serialized SQLite reservations before calls; UTC daily/monthly/per-task limits, warning thresholds, bounded output and model-call counts, uncertain holds, and fail-closed unknown-price/provider/budget handling. Production spend limits seed at zero.
+- Configurable model routes, user-selected override, and opt-in pre-output fallback only after eligible transient failure and matching privacy/capability/config/pricing checks.
+- Usage dashboard/policy/catalog/profile/pricing APIs and integrated UI. No chart or provider SDK dependency was added.
+- Integration review hardened malformed Gemini streamed-tool-call rejection and uncertain reservation handling, aligned OpenAI context metadata to current model cards, and clarified that pricing timestamps indicate record time rather than independent verification.
 
-### Validation recorded
+### Current provider documentation checked
 
-- Backend: **53 passed** via `.venv/bin/pytest -q`; Ruff check and format check passed.
-- Migration: isolated temporary SQLite database upgraded to `20261220_0004 (head)`; `alembic check` reported “No new upgrade operations detected.”
-- Frontend: **15 passed** in 5 Vitest files; TypeScript typecheck and Vite production build passed.
-- Tests cover multi-step execution/dependencies, cancellation, pause/resume, approval state across restart, clarification wait/resume, recovery/reconciliation, duplicate-action blocking, bounded read-only retries, visible failures, durable task/event history and invalid dependency rejection.
-- The above are local/fake-provider/controlled-tool checks. OpenAI strict plan-schema acceptance, model availability/entitlement, live request, cost and network behavior are unverified.
+On 2026-12-20, official provider pages were checked for model identifiers, advertised context/capabilities, compatibility interface, and public standard prices:
 
-See [`PHASE_06_ARCHITECTURE_REVIEW.md`](PHASE_06_ARCHITECTURE_REVIEW.md), [`PHASE_06_COMPLETION_REPORT.md`](PHASE_06_COMPLETION_REPORT.md), and [`TESTING.md`](TESTING.md).
+- OpenAI `gpt-6-luna`: $0.10 input / $0.50 output per million tokens; `gpt-6.1-terra`: $1.00 / $5.00; both document 1,050,000-token context and Responses streaming/function calling.
+- Gemini 3.6 Flash: 1,048,576-token input context and tools/structured output; $0.75 / $3.75 per million on the paid tier through 2026-12-31, $1.50 / $7.50 starting 2027-01-01. The OpenAI compatibility docs describe tools, streaming, and usage inclusion.
 
-## Validation limitations and security notes
+Code catalog, context metadata and effective-dated rates match the published values. These facts do not demonstrate live account eligibility or billing. Sources: [OpenAI pricing](https://developers.openai.com/api/docs/pricing), [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna), [GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra), [Gemini 3.6 Flash](https://aistudio.google.com/docs/models/gemini-3.6-flash), [Gemini OpenAI compatibility](https://ai.google.dev/gemini-api/docs/openai).
 
-- Runner: Debian 12 x86_64, Python 3.11.2, Node 22.22.3/npm 10.9.8; this is not confirmed as the user's laptop. Python 3.14 and Node 24 remain unverified here.
-- No live provider calls or paid operations; no real credentials or approved workspace roots were added.
-- Task requests, user clarification, and validated tool arguments (including requested file contents) are persisted in local SQLite, which is not encrypted at rest. Raw tool outputs are not stored. Keep credentials out and protect the OS account/disk.
-- Waiting-for-user-input has no automatic expiry; users can cancel. Approvals keep the Phase 05 expiry policy. Ambiguous consequential work remains blocked until explicit reconciliation.
-- No manual real-browser, axe/screen-reader, target-device or hardware/performance review was run.
+### Validation
+
+- Backend from `backend/`: Ruff lint passed, Ruff formatting check passed (37 Python files), **67 pytest tests passed**.
+- Fresh isolated SQLite migration to Alembic head passed; all **16 tables** present; `alembic check` reported “No new upgrade operations detected.”
+- Frontend from `frontend/`: **16 Vitest tests passed** in 5 files; TypeScript typecheck passed; Vite production build passed.
+- `git diff --check` passed after final edits. No live request/account/key/paid operation was used.
+
+### Explicitly unverified
+
+- Live OpenAI/Gemini authentication, provider schema/stream compatibility, usage normalization, entitlements, outages/fallback, actual invoices, retention behavior and cross-provider billing.
+- Manual browser/device/accessibility validation. Automated frontend checks do not establish those qualities.
+- Provider-side/account-wide spend enforcement. The local ledger only covers this SQLite installation, and token totals are estimates rather than a bill.
+
+Phase 07 is complete within the locally implemented and testable scope. These external validation limitations remain documented; no claim of live integration or billing verification is made. Do not begin Phase 08 until the user explicitly approves.
 
 ## Phase ledger
 
 | Phase | Name | Status |
 |---:|---|---|
-| 00 | Research and Technical Validation | Complete |
+| 00 | Research and Technical Validation | Complete as dated research; provider facts can change |
 | 01 | Foundation and Repository Setup | Complete on documented runner |
 | 02 | Database and Persistence | Complete on documented runner |
-| 03 | AI Provider and Chat Engine | Implemented and fake-provider validated; live-provider acceptance not verified |
-| 04 | User Interface and Design System | Implemented; manual browser/target-device QA outstanding |
-| 05 | Typed Tools, Permissions and Approvals | Implemented; automated checks pass; see report |
-| 06 | Agent Runtime and Task Planning | Implemented; automated checks pass; live provider and manual UI verification outstanding |
-| 07–20 | Per master specification | Not started; stop after Phase 06 |
+| 03 | AI Provider and Chat Engine | Implemented/fake-provider validated; live behavior unverified |
+| 04 | User Interface and Design System | Implemented; manual device/accessibility review outstanding |
+| 05 | Typed Tools, Permissions and Approvals | Implemented; automated checks pass |
+| 06 | Agent Runtime and Task Planning | Complete locally; see Phase 06 report |
+| 07 | Cost Management and Multi-Model Routing | Complete within local acceptance scope; see Phase 07 report |
+| 08–20 | Per master specification | Not started; Phase 08 awaits explicit approval |
+
+For runner/security context, see `TESTING.md`, `SECURITY.md`, `TECH_RESEARCH.md`, `DECISIONS.md`, `CURRENT_PHASE.md`, and phase reports.

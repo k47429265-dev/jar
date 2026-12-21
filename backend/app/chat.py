@@ -35,6 +35,7 @@ class TokenUsage:
 
     input_tokens: int | None = None
     output_tokens: int | None = None
+    cached_input_tokens: int | None = None
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,12 @@ class ProviderFailure(Exception):
         self.message = message
 
 
+def _cached_input_count(usage_data: object | None) -> int | None:
+    details = getattr(usage_data, "input_tokens_details", None)
+    value = getattr(details, "cached_tokens", None)
+    return value if isinstance(value, int) and value >= 0 else None
+
+
 class ChatProvider(Protocol):
     """Replaceable provider contract: normalize turns and yield deltas then finish."""
 
@@ -107,9 +114,12 @@ class ChatProvider(Protocol):
 class OpenAIResponsesProvider:
     """Official OpenAI Async SDK adapter using the Responses streaming API."""
 
-    def __init__(self, api_key: str, *, max_attempts: int = 2) -> None:
+    def __init__(
+        self, api_key: str, *, max_attempts: int = 2, max_output_tokens: int = 4096
+    ) -> None:
         self._client = AsyncOpenAI(api_key=api_key, max_retries=0, timeout=60.0)
         self._max_attempts = max(1, max_attempts)
+        self._max_output_tokens = max(128, min(max_output_tokens, 8192))
 
     async def close(self) -> None:
         """Release the SDK's asynchronous HTTP resources after one request."""
@@ -159,7 +169,7 @@ class OpenAIResponsesProvider:
                 tool_choice="auto",
                 stream=True,
                 store=False,
-                max_output_tokens=4096,
+                max_output_tokens=self._max_output_tokens,
             )
             async for event in stream:
                 if event.type == "response.output_text.delta":
@@ -208,6 +218,7 @@ class OpenAIResponsesProvider:
                     usage = TokenUsage(
                         input_tokens=getattr(usage_data, "input_tokens", None),
                         output_tokens=getattr(usage_data, "output_tokens", None),
+                        cached_input_tokens=_cached_input_count(usage_data),
                     )
                     continuation = tuple(
                         item.model_dump(mode="json", exclude_none=True)
@@ -271,7 +282,7 @@ class OpenAIResponsesProvider:
                 tool_choice="auto",
                 stream=False,
                 store=False,
-                max_output_tokens=4096,
+                max_output_tokens=self._max_output_tokens,
             )
             if getattr(response, "status", "completed") != "completed":
                 raise ProviderFailure(
@@ -311,6 +322,7 @@ class OpenAIResponsesProvider:
             usage = TokenUsage(
                 input_tokens=getattr(usage_data, "input_tokens", None),
                 output_tokens=getattr(usage_data, "output_tokens", None),
+                cached_input_tokens=_cached_input_count(usage_data),
             )
             continuation = tuple(
                 item.model_dump(mode="json", exclude_none=True)
@@ -363,7 +375,7 @@ class OpenAIResponsesProvider:
                     input=provider_input,
                     stream=True,
                     store=False,
-                    max_output_tokens=4096,
+                    max_output_tokens=self._max_output_tokens,
                 )
                 async for event in stream:
                     if event.type == "response.output_text.delta":
@@ -378,6 +390,7 @@ class OpenAIResponsesProvider:
                             usage = TokenUsage(
                                 input_tokens=getattr(provider_usage, "input_tokens", None),
                                 output_tokens=getattr(provider_usage, "output_tokens", None),
+                                cached_input_tokens=_cached_input_count(provider_usage),
                             )
                     elif event.type in {"response.failed", "error"}:
                         raise ProviderFailure(
@@ -464,3 +477,277 @@ class FakeChatProvider:
         for delta in self.deltas:
             yield ChatDelta(text=delta)
         yield ChatFinished(usage=self.usage)
+
+
+class GeminiOpenAICompatibleProvider:
+    """Optional Gemini adapter using Google's documented OpenAI-compatible endpoint."""
+
+    BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+    def __init__(self, api_key: str, *, max_output_tokens: int = 2048) -> None:
+        self._client = AsyncOpenAI(
+            api_key=api_key,
+            base_url=self.BASE_URL,
+            max_retries=0,
+            timeout=60.0,
+        )
+        self._max_output_tokens = max(128, min(max_output_tokens, 8192))
+
+    async def close(self) -> None:
+        await self._client.close()
+
+    @staticmethod
+    def _messages(input_items: Sequence[dict[str, object]]) -> list[dict[str, object]]:
+        messages: list[dict[str, object]] = []
+        for item in input_items:
+            kind = item.get("type")
+            if kind == "chat_completion_message":
+                message = item.get("message")
+                if isinstance(message, dict):
+                    messages.append(message)
+            elif kind == "function_call_output":
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": item.get("call_id", ""),
+                        "content": str(item.get("output", "")),
+                    }
+                )
+            elif item.get("role") in {"system", "developer", "user", "assistant"}:
+                messages.append({"role": item["role"], "content": item.get("content", "")})
+        return messages
+
+    @staticmethod
+    def _tools(tools: Sequence[dict[str, object]]) -> list[dict[str, object]]:
+        converted: list[dict[str, object]] = []
+        for tool in tools:
+            if tool.get("type") != "function":
+                continue
+            function: dict[str, object] = {
+                "name": tool.get("name", ""),
+                "description": tool.get("description", ""),
+                "parameters": tool.get("parameters", {"type": "object", "properties": {}}),
+            }
+            converted.append({"type": "function", "function": function})
+        return converted
+
+    @staticmethod
+    def _usage(data: object | None) -> TokenUsage:
+        if data is None:
+            return TokenUsage()
+        prompt_tokens = getattr(data, "prompt_tokens", None)
+        completion_tokens = getattr(data, "completion_tokens", None)
+        details = getattr(data, "prompt_tokens_details", None)
+        cached = getattr(details, "cached_tokens", None)
+        return TokenUsage(
+            input_tokens=prompt_tokens,
+            output_tokens=completion_tokens,
+            cached_input_tokens=cached if isinstance(cached, int) and cached >= 0 else None,
+        )
+
+    @staticmethod
+    def _calls(tool_calls: Sequence[object]) -> tuple[ProviderFunctionCall, ...]:
+        calls: list[ProviderFunctionCall] = []
+        for item in tool_calls:
+            call_id = getattr(item, "id", None)
+            function = getattr(item, "function", None)
+            name = getattr(function, "name", None)
+            arguments = getattr(function, "arguments", None)
+            if not all(isinstance(value, str) and value for value in (call_id, name, arguments)):
+                raise ProviderFailure(
+                    "invalid_tool_call", "The model returned an invalid tool request."
+                )
+            calls.append(ProviderFunctionCall(call_id, name, arguments))
+        return tuple(calls)
+
+    @staticmethod
+    def _continuation(message: object) -> tuple[dict[str, object], ...]:
+        if hasattr(message, "model_dump"):
+            item = message.model_dump(mode="json", exclude_none=True)
+        elif isinstance(message, dict):
+            item = message
+        else:
+            return ()
+        return ({"type": "chat_completion_message", "message": item},)
+
+    @staticmethod
+    def _normalize_exception(exc: Exception) -> ProviderFailure:
+        if isinstance(exc, (AuthenticationError, PermissionDeniedError)):
+            code, message = (
+                "provider_authentication",
+                "The Gemini provider credentials were rejected.",
+            )
+        elif isinstance(exc, RateLimitError):
+            code, message = (
+                "provider_rate_limited",
+                "The Gemini provider is temporarily rate limited.",
+            )
+        elif isinstance(exc, (APIConnectionError, APITimeoutError)):
+            code, message = "provider_unavailable", "The Gemini provider could not be reached."
+        else:
+            code, message = (
+                "provider_error",
+                "The Gemini provider could not complete this response.",
+            )
+        logger.warning("Gemini provider request failed (%s)", type(exc).__name__)
+        return ProviderFailure(code, message)
+
+    async def complete_with_tools(
+        self,
+        input_items: Sequence[dict[str, object]],
+        model: str,
+        tools: Sequence[dict[str, object]],
+    ) -> ProviderToolResponse:
+        try:
+            response = await self._client.chat.completions.create(
+                model=model,
+                messages=self._messages(input_items),
+                tools=self._tools(tools),
+                tool_choice="auto",
+                stream=False,
+                max_tokens=self._max_output_tokens,
+            )
+            choice = response.choices[0] if response.choices else None
+            if choice is None or not choice.message:
+                raise ProviderFailure("response_incomplete", "The Gemini response was incomplete.")
+            message = choice.message
+            calls = self._calls(message.tool_calls or ())
+            return ProviderToolResponse(
+                text=message.content or "",
+                calls=calls,
+                usage=self._usage(response.usage),
+                continuation_items=self._continuation(message) if calls else (),
+            )
+        except asyncio.CancelledError:
+            raise
+        except ProviderFailure:
+            raise
+        except Exception as exc:
+            raise self._normalize_exception(exc) from None
+
+    async def stream_with_tools(
+        self,
+        input_items: Sequence[dict[str, object]],
+        model: str,
+        tools: Sequence[dict[str, object]],
+    ) -> AsyncIterator[ChatDelta | ProviderToolResponse]:
+        tool_parts: dict[int, dict[str, str]] = {}
+        content_seen = False
+        usage = TokenUsage()
+        finished = False
+        text_parts: list[str] = []
+        try:
+            stream = await self._client.chat.completions.create(
+                model=model,
+                messages=self._messages(input_items),
+                tools=self._tools(tools),
+                tool_choice="auto",
+                stream=True,
+                stream_options={"include_usage": True},
+                max_tokens=self._max_output_tokens,
+            )
+            async for chunk in stream:
+                if getattr(chunk, "usage", None) is not None:
+                    usage = self._usage(chunk.usage)
+                for choice in getattr(chunk, "choices", ()) or ():
+                    delta = choice.delta
+                    text = getattr(delta, "content", None)
+                    if isinstance(text, str) and text:
+                        content_seen = True
+                        text_parts.append(text)
+                        yield ChatDelta(text)
+                    for tool_delta in getattr(delta, "tool_calls", ()) or ():
+                        index = int(getattr(tool_delta, "index", 0))
+                        record = tool_parts.setdefault(
+                            index, {"id": "", "name": "", "arguments": ""}
+                        )
+                        if getattr(tool_delta, "id", None):
+                            record["id"] = tool_delta.id
+                        function = getattr(tool_delta, "function", None)
+                        if function:
+                            record["name"] += getattr(function, "name", None) or ""
+                            record["arguments"] += getattr(function, "arguments", None) or ""
+                    if getattr(choice, "finish_reason", None) is not None:
+                        finished = True
+            if not finished:
+                raise ProviderFailure(
+                    "response_incomplete", "The Gemini stream ended before completion."
+                )
+            calls_list: list[ProviderFunctionCall] = []
+            for index in sorted(tool_parts):
+                record = tool_parts[index]
+                fields = (record.get("id"), record.get("name"), record.get("arguments"))
+                if not all(isinstance(value, str) and value for value in fields):
+                    raise ProviderFailure(
+                        "invalid_tool_call", "The model returned an invalid tool request."
+                    )
+                calls_list.append(
+                    ProviderFunctionCall(
+                        call_id=record["id"],
+                        name=record["name"],
+                        arguments=record["arguments"],
+                    )
+                )
+            calls = tuple(calls_list)
+            continuation: tuple[dict[str, object], ...] = ()
+            if calls:
+                message = {
+                    "role": "assistant",
+                    "content": "".join(text_parts) or None,
+                    "tool_calls": [
+                        {
+                            "id": call.call_id,
+                            "type": "function",
+                            "function": {"name": call.name, "arguments": call.arguments},
+                        }
+                        for call in calls
+                    ],
+                }
+                continuation = ({"type": "chat_completion_message", "message": message},)
+            yield ProviderToolResponse(
+                text="" if content_seen else "".join(text_parts),
+                calls=calls,
+                usage=usage,
+                continuation_items=continuation,
+            )
+        except asyncio.CancelledError:
+            raise
+        except ProviderFailure:
+            raise
+        except Exception as exc:
+            raise self._normalize_exception(exc) from None
+
+    async def stream(
+        self, turns: Sequence[ChatTurn], model: str
+    ) -> AsyncIterator[ChatDelta | ChatFinished]:
+        messages = [{"role": turn.role, "content": turn.content} for turn in turns]
+        usage = TokenUsage()
+        finished = False
+        try:
+            stream = await self._client.chat.completions.create(
+                model=model,
+                messages=messages,
+                stream=True,
+                stream_options={"include_usage": True},
+                max_tokens=self._max_output_tokens,
+            )
+            async for chunk in stream:
+                if getattr(chunk, "usage", None) is not None:
+                    usage = self._usage(chunk.usage)
+                for choice in getattr(chunk, "choices", ()) or ():
+                    text = getattr(choice.delta, "content", None)
+                    if isinstance(text, str) and text:
+                        yield ChatDelta(text)
+                    if getattr(choice, "finish_reason", None) is not None:
+                        finished = True
+            if not finished:
+                raise ProviderFailure(
+                    "response_incomplete", "The Gemini stream ended before completion."
+                )
+            yield ChatFinished(usage)
+        except asyncio.CancelledError:
+            raise
+        except ProviderFailure:
+            raise
+        except Exception as exc:
+            raise self._normalize_exception(exc) from None

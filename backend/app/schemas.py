@@ -145,21 +145,26 @@ class ChatRequest(BaseModel):
 
 
 class ChatModelRead(BaseModel):
-    """Safe catalog entry with supported chat capabilities, never provider credentials."""
+    """Safe catalog entry with supported capabilities and a provider privacy notice."""
 
     id: str
-    provider: Literal["openai"]
+    provider: str
     label: str
-    capabilities: list[Literal["text", "streaming", "tools"]]
+    capabilities: list[str]
+    configured: bool
+    privacy_class: str
+    privacy_notice: str
 
 
 class ChatConfigurationRead(BaseModel):
-    """Provider readiness and user-selectable model catalog."""
+    """Provider readiness, local budget state, and model override choices."""
 
     configured: bool
-    provider: Literal["openai"]
+    provider: str
     models: list[ChatModelRead]
     default_model_id: str
+    budget_configured: bool
+    fallback_enabled: bool
 
 
 class MessagePage(BaseModel):

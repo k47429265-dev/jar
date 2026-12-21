@@ -1,6 +1,6 @@
 # JARVIS architecture baseline
 
-**Status:** Phases 01–06 are implemented within their documented boundaries; Phase 07+ remains target architecture.
+**Status:** Phases 01–07 are implemented within their documented local boundaries; Phase 08+ remains target architecture.
 **Source of truth:** Master specification sections 3–14.
 **Updated:** 2026-12-20.
 
@@ -84,4 +84,6 @@ No agent framework, multi-agent delegation, semantic/vector database, scheduler,
 
 **Phase 06:** custom async finite-state task runtime persisted to SQLite; bounded plan, registered-tool steps and dependencies; runs, durable progress events/checkpoints; pause/resume/cancel; persisted approval and user-input waits; bounded retries and repeated-action detection; restart recovery; reconciliation for uncertain non-read-only work; task APIs and inspector. Every operation is revalidated and dispatched by the Phase 05 registry/policy/approval service. Results are verified from validated tool outcomes, and completion summaries include only verified steps. Automated checks use fake providers/controlled tools; no live provider call was made.
 
-**Not implemented:** cost/budget/usage management, model routing, project/workspace CRUD, memory, or later roadmap modules. Stop before Phase 07 pending explicit approval.
+**Phase 07:** provider registry and logical roles, deterministic complexity routing/model overrides, optional paid-confirmed Gemini-compatible provider, provider/model capability and privacy profiles, effective-dated USD token prices, local per-request usage ledger, serialized daily/monthly/task budget reservations, output/call caps, warnings, fail-closed unknown-cost/config handling, opt-in pre-output fallback, usage APIs and dashboard. All estimates remain estimates; local limits are not provider-side hard caps. Backend/fake-provider tests validate local behavior only. Live compatibility, account entitlement, current model/pricing facts, actual bills and invoice reconciliation are unverified; see [`PHASE_07_COMPLETION_REPORT.md`](PHASE_07_COMPLETION_REPORT.md).
+
+**Not implemented:** project/workspace CRUD, memory, or later roadmap modules. Phase 08 has not started and awaits explicit approval.
