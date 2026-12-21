@@ -1,6 +1,6 @@
 # API reference
 
-**Status:** Phases 01–05 implement local health, persisted conversations/messages/preferences, normalized OpenAI Responses chat, typed tool dispatch, scoped workspace operations, and exact-action approvals.
+**Status:** Phases 01–06 implement local health, persisted conversations/messages/preferences, normalized OpenAI Responses chat, typed tool dispatch, scoped workspace operations, exact-action approvals, and durable bounded tasks.
 **Base path:** `/api/v1`
 **Updated:** 2026-12-20.
 
@@ -66,6 +66,42 @@ Successful response: `Content-Type: text/event-stream`. Events are newline-delim
 Chat text continues to arrive as SSE deltas. Tool calls are handled sequentially with a maximum of six model turns and twelve total tool requests. Only a confirmed complete final response is stored as an assistant message; on cancellation/incomplete output partial text is not persisted. Token usage comes from the last provider turn. Pre-output connection/rate-limit failures may retry once; no retry occurs after text output. Aborting the stream cancels provider iteration.
 
 Common normalized error codes include `provider_not_configured`, `model_not_available`, `provider_authentication`, `provider_rate_limited`, `provider_unavailable`, `provider_error`, and `response_incomplete`. Provider exception text and credential material are not returned. A configured but invalid live key has not been tested in this checkout.
+
+## Durable task runtime (Phase 06)
+
+Task endpoints use the local task runtime and persist state in the same file-backed SQLite database. Task planning/execution is asynchronous; no task execution is tied to the lifetime of the creating HTTP request. Create requires a configured backend provider and a model ID in the existing server-side allowlist. No provider request is made by tests unless a test explicitly injects a fake; no live provider path has been verified.
+
+### `POST /api/v1/tasks` (202 Accepted)
+
+Body: `{ "request": "...", "model_id": "...", "conversation_id": "optional UUID" }`. Task request text is bounded to 20,000 characters and common credential-like patterns are rejected. Returns the task detail shape with initial `queued` state. An optional conversation must exist.
+
+### `GET /api/v1/tasks?conversation_id={uuid}&limit=30&offset=0`
+
+Returns a paged task history, newest update first. `limit` is 1–100 and `offset` is 0–100000. `conversation_id` is optional.
+
+### `GET /api/v1/tasks/{task_id}`
+
+Returns persisted task request/status/current operation/result summary, plan steps, dependencies, approval summary/status, and sanitized progress events. Step arguments and raw tool results are not returned.
+
+Task states: `queued`, `planning`, `running`, `paused`, `waiting_for_approval`, `waiting_for_input`, `verifying`, `completed`, `failed`, `cancel_requested`, `canceled`, and `reconciliation_required`.
+
+### `POST /api/v1/tasks/{task_id}/actions`
+
+Body `{ "action": "pause" | "resume" | "cancel" }`. Cancellation is observed at a safe checkpoint; an in-progress non-read-only operation is not reported as canceled if its result is ambiguous. Resume continues only a persisted task state.
+
+### `POST /api/v1/tasks/{task_id}/input`
+
+Body `{ "response": "..." }`. Accepts a bounded, credential-screened user clarification only when the task is `waiting_for_input`. Clarification and task request text are stored locally to support durable replanning.
+
+### `POST /api/v1/tasks/{task_id}/reconcile`
+
+Body `{ "resolution": "confirmed_completed" | "confirmed_not_completed", "evidence": "..." }`. Available only for `reconciliation_required`. The user must inspect the effect and provide a short description. Confirming completion records user verification; confirming no effect requeues the step, clears its prior approval, and asks for fresh approval when required. This is not automatic filesystem proof.
+
+### `GET /api/v1/tasks/{task_id}/events?after_id=0`
+
+Returns up to 200 sanitized progress events with increasing integer IDs. Clients can poll after the last received ID. The current task inspector refreshes task detail and saved progress periodically.
+
+Plans are limited to 12 steps, dependencies must reference valid earlier/later plan IDs without cycles and are topologically ordered before persistence, runtime iterations are capped at 24, planning at two attempts per clarification cycle, and read-only tool retries at two. Every operation must name an enabled Phase 05 registry tool; the runtime validates its JSON arguments, scopes and approval immediately before execution. Non-read-only operations with uncertain results stop for reconciliation rather than retrying. Final summaries describe only steps completed with validated outcomes and verification flags. There is no task cost ledger/budget feature in Phase 06.
 
 ## Application settings
 

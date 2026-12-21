@@ -62,6 +62,54 @@ export type ToolActivity = {
   result?: Record<string, unknown>;
 };
 
+export type AgentTaskStatus =
+  | "queued" | "planning" | "running" | "paused" | "waiting_for_approval"
+  | "waiting_for_input" | "verifying" | "completed" | "failed"
+  | "cancel_requested" | "canceled" | "reconciliation_required";
+
+export type AgentTaskSummary = {
+  id: string;
+  conversation_id: string | null;
+  request: string;
+  model_id: string;
+  status: AgentTaskStatus;
+  current_operation: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AgentTaskStep = {
+  id: string;
+  ordinal: number;
+  title: string;
+  description: string;
+  tool_name: string;
+  status: string;
+  attempts: number;
+  result_summary: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  verified: boolean;
+  depends_on: string[];
+  approval: { id: string; summary: string; status: string; expires_at: string } | null;
+};
+
+export type AgentTaskEvent = {
+  id: number;
+  event_type: string;
+  message: string;
+  step_id: string | null;
+  created_at: string;
+};
+
+export type AgentTaskDetail = AgentTaskSummary & {
+  result_summary: string | null;
+  pending_question: string | null;
+  completed_at: string | null;
+  steps: AgentTaskStep[];
+  events: AgentTaskEvent[];
+};
+
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has("Content-Type")) {
@@ -85,6 +133,17 @@ async function responseMessage(response: Response): Promise<string> {
       typeof body.message === "string"
     ) {
       return body.message;
+    }
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      "detail" in body &&
+      typeof body.detail === "object" &&
+      body.detail !== null &&
+      "message" in body.detail &&
+      typeof body.detail.message === "string"
+    ) {
+      return body.detail.message;
     }
   } catch {
     // Keep the error generic if the local API did not return JSON.

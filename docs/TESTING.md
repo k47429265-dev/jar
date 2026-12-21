@@ -2,6 +2,23 @@
 
 **Updated:** 2026-12-20. Results below are from the Arena Debian 12 container (Python 3.11.2, Node 22.22.3/npm 10.9.8), not the user's laptop. Provider behavior was tested only through fakes; no live API calls were made.
 
+## Phase 06 final validation
+
+| Command / check | Actual result |
+|---|---|
+| Backend `.venv/bin/ruff check app migrations tests` | Passed: all checks passed |
+| Backend `.venv/bin/ruff format --check app migrations tests` | Passed: 31 files already formatted |
+| Backend `.venv/bin/pytest -q` | **53 passed**; includes task planning/runtime, bounded retries, repeated-action detection, pause/resume/cancel, approval/input waits, recovery/reconciliation, persistence and prior phase regressions. Latest recovery edits were included in this run. |
+| Isolated SQLite migration upgrade and `alembic check` | Passed: upgraded to `20261220_0004 (head)`; “No new upgrade operations detected.” Temporary data directory; user's local DB untouched. |
+| Frontend `npm run typecheck` | Passed |
+| Frontend `npm test -- --reporter=dot` | **15 tests passed** in 5 files |
+| Frontend `npm run build` | Passed |
+| `git diff --check` | Passed after final code/documentation edits. |
+| Live provider / paid request | **Not run.** Runtime acceptance tests use fake planning responses and controlled local tools. |
+| Manual browser/device/accessibility review | Not run; no real-browser, target-device or screen-reader review was performed. |
+
+Detailed completion and limitations: [`PHASE_06_COMPLETION_REPORT.md`](PHASE_06_COMPLETION_REPORT.md). The UI validation was run after Phase 06 UI integration; no frontend source changed afterward. Backend validation and the migration check were rerun after the final recovery edits.
+
 ## Phase 05 final validation
 
 | Command / check | Actual result |
@@ -87,7 +104,7 @@ Python 3.14.11 acquisition via uv previously failed because the runner did not t
 
 ## Later-phase validation plan
 
-- **04:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release.
-- **06–07:** durable task state/recovery, budget reservations, idempotency, usage ledger, model routing and restart recovery. Routine tests use fakes.
+- **04 and 06:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release.
+- **07:** budget reservations, idempotency, usage ledger and model routing; routine tests use fakes.
 - **08–11:** Workspace/ZIP boundaries, snapshots/restore/export; actual isolated builds/tests with bounded logs; never claim unexecuted code works.
 - **12–20:** memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows.

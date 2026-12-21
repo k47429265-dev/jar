@@ -41,8 +41,14 @@ def test_migration_initializes_empty_database_and_seeds_safe_settings(database: 
     assert set(inspect(database.engine).get_table_names()) == {
         "alembic_version",
         "application_settings",
+        "agent_runs",
+        "agent_tasks",
         "conversations",
         "messages",
+        "task_checkpoints",
+        "task_events",
+        "task_step_dependencies",
+        "task_steps",
         "tool_approvals",
         "tool_audit_records",
     }

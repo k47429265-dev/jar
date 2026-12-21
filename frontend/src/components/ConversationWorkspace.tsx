@@ -15,6 +15,7 @@ import {
 } from "../api";
 
 const MarkdownContent = lazy(() => import("./MarkdownContent"));
+const TaskInspector = lazy(() => import("./TaskInspector").then((module) => ({ default: module.TaskInspector })));
 const CONVERSATION_PAGE_SIZE = 20;
 const MESSAGE_PAGE_SIZE = 50;
 
@@ -511,6 +512,15 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
                   )}
                 </div>
               </div>
+              {selectedId && (
+                <Suspense fallback={<p className="chat-state" role="status">Loading task inspector…</p>}>
+                  <TaskInspector
+                    conversationId={selectedId}
+                    configured={Boolean(chatConfiguration?.configured)}
+                    modelId={selectedModel}
+                  />
+                </Suspense>
+              )}
               {chatError && <p className="chat-error" role="alert">{chatError}</p>}
               {toolApproval && (
                 <section className="tool-approval" aria-label="Tool approval required" role="group">

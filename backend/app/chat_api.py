@@ -87,6 +87,9 @@ def decide_tool_approval(
         ).decide(str(approval_id), approve=payload.decision == "approve")
         if record is None:
             raise HTTPException(status_code=404, detail="Approval request was not found.")
+        task_id = record.task_id
+        if task_id and hasattr(request.app.state, "agent_runtime"):
+            request.app.state.agent_runtime.notify_approval(task_id)
         return {"status": record.status}
     finally:
         session.close()

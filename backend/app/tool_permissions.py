@@ -21,7 +21,14 @@ class ApprovalService:
         self.session = session
         self.ttl_seconds = ttl_seconds
 
-    def request(self, prepared: PreparedToolCall, summary: str) -> ToolApproval:
+    def request(
+        self,
+        prepared: PreparedToolCall,
+        summary: str,
+        *,
+        task_id: str | None = None,
+        task_step_id: str | None = None,
+    ) -> ToolApproval:
         """Persist a pending approval with no raw arguments or file contents."""
         now = datetime.now(UTC)
         record = ToolApproval(
@@ -32,6 +39,8 @@ class ApprovalService:
             status="pending",
             created_at=now,
             expires_at=now + timedelta(seconds=self.ttl_seconds),
+            task_id=task_id,
+            task_step_id=task_step_id,
         )
         self.session.add(record)
         self.session.commit()
