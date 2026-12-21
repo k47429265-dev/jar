@@ -25,6 +25,14 @@ All notable repository changes are recorded here.
 - Connected the existing UI to saved conversations/messages and confirmation preferences without adding AI/provider behavior.
 - Backend tests (21), frontend tests (5), type/lint/format/build, empty migration upgrade/check/downgrade/re-upgrade, backup CLI, and real proxy/restart smoke test passed on the documented runner.
 
+## 2026-12-20 — Phase 04 user interface and design system
+
+- Replaced the narrow static shell with a responsive workspace, navigation, collapsible history and mobile bottom nav; retained all API-backed conversation and Phase 03 chat workflows.
+- Added dark/system/light appearance saved through the safe settings endpoint, delete confirmation through Radix Alert Dialog, Lucide icons, visible focus/skip navigation, reduced-motion support, and Ctrl/Cmd+Shift+N / Ctrl/Cmd+Shift+L shortcuts.
+- Added a browser-local low-resource toggle and updated Vite host behavior for managed preview access. No backend/database changes, Tauri packaging, fake status data, or provider calls.
+- Added Lucide and Radix UI dependencies. Frontend 12 tests, TypeScript, production build, backend 32 tests and Ruff checks/format passed; manual device/browser accessibility QA remains outstanding. See `PHASE_04_COMPLETION_REPORT.md`.
+- Stop before Phase 05 pending explicit approval.
+
 ## 2026-12-20 — Phase 03 AI provider and chat engine
 
 - Added pinned official OpenAI Python SDK 3.74.1 behind provider-neutral normalized contracts and a deterministic fake provider.

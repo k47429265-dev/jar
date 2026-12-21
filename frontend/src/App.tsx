@@ -1,96 +1,131 @@
 import { useEffect, useState } from "react";
+import { Activity, Command, Gauge, MessageSquareText, PanelLeftClose, PanelLeftOpen, Settings, Sparkles } from "lucide-react";
 
 import { ConversationWorkspace } from "./components/ConversationWorkspace";
 
 type ApiState = "checking" | "online" | "offline";
+type Theme = "system" | "light" | "dark";
 
 function isHealthResponse(value: unknown): value is { status: "ok" } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "status" in value &&
-    value.status === "ok"
-  );
+  return typeof value === "object" && value !== null && "status" in value && value.status === "ok";
+}
+
+function storedBoolean(key: string, fallback: boolean): boolean {
+  try {
+    const value = window.localStorage.getItem(key);
+    return value === null ? fallback : value === "true";
+  } catch {
+    return fallback;
+  }
 }
 
 export function App() {
   const [apiState, setApiState] = useState<ApiState>("checking");
   const [attempt, setAttempt] = useState(0);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [lowResource, setLowResource] = useState(() => storedBoolean("jarvis-low-resource", false));
+  const [theme, setTheme] = useState<Theme>("system");
+  const [activeSection, setActiveSection] = useState("overview");
 
   useEffect(() => {
     const controller = new AbortController();
-
     async function checkApi(): Promise<void> {
       setApiState("checking");
       try {
         const response = await fetch("/api/v1/health", { signal: controller.signal });
-        if (!response.ok) {
-          throw new Error("Health endpoint returned an unsuccessful response");
-        }
-        const result: unknown = await response.json();
-        if (!isHealthResponse(result)) {
-          throw new Error("Health endpoint returned an unexpected response");
-        }
+        if (!response.ok || !isHealthResponse(await response.json())) throw new Error("Health endpoint unavailable");
         setApiState("online");
       } catch {
-        if (!controller.signal.aborted) {
-          setApiState("offline");
-        }
+        if (!controller.signal.aborted) setApiState("offline");
       }
     }
-
     void checkApi();
     return () => controller.abort();
   }, [attempt]);
 
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.lowResource = String(lowResource);
+    try { window.localStorage.setItem("jarvis-low-resource", String(lowResource)); } catch { /* storage can be disabled */ }
+  }, [lowResource]);
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent): void {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return;
+      if (event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        document.getElementById("new-conversation-title")?.focus();
+      } else if (event.key.toLowerCase() === "l") {
+        event.preventDefault();
+        document.getElementById("message-content")?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function navigate(section: string): void {
+    setActiveSection(section);
+    document.getElementById(section === "overview" ? "overview" : "conversations")?.scrollIntoView({ behavior: lowResource ? "instant" : "smooth", block: "start" });
+    if (section === "settings") document.getElementById("appearance-setting")?.focus({ preventScroll: true });
+  }
+
   return (
-    <main className="app-shell">
-      <header className="topbar">
-        <a className="brand" href="/" aria-label="JARVIS home">
-          <span className="brand-mark" aria-hidden="true">
-            J
-          </span>
-          <span>JARVIS</span>
+    <div className={`app-frame${sidebarCollapsed ? " app-frame--collapsed" : ""}`}>
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      <aside className="app-sidebar" aria-label="Application sidebar">
+        <a className="brand" href="#overview" aria-label="JARVIS home" onClick={(event) => { event.preventDefault(); navigate("overview"); }}>
+          <span className="brand-mark" aria-hidden="true">J</span><span className="brand-word">JARVIS</span>
         </a>
-        <span className="phase-label">CHAT ENGINE</span>
-      </header>
-
-      <section className="welcome" aria-labelledby="welcome-title">
-        <p className="eyebrow">LOCAL ASSISTANT PLATFORM</p>
-        <h1 id="welcome-title">A thoughtful assistant, kept in your control.</h1>
-        <p className="welcome-copy">
-          Stream conversation-aware responses through the server-configured AI provider. Your
-          conversation history stays in the local JARVIS database.
-        </p>
-      </section>
-
-      <section className="status-card" aria-labelledby="service-title">
-        <div className="status-card-copy">
-          <p className="eyebrow">SYSTEM CHECK</p>
-          <h2 id="service-title">Local API</h2>
-          <p className="service-detail">Connection to the versioned health endpoint</p>
-        </div>
-        <div className="status-action">
-          <p className={`connection-state connection-state--${apiState}`} role="status">
+        <div className="sidebar-section-label">WORKSPACE</div>
+        <nav className="primary-navigation" aria-label="Main navigation">
+          <button aria-current={activeSection === "overview" ? "page" : undefined} className={`nav-item${activeSection === "overview" ? " is-active" : ""}`} onClick={() => navigate("overview")} type="button" title="Overview">
+            <Activity aria-hidden="true" size={17} /><span>Overview</span>
+          </button>
+          <button aria-current={activeSection === "conversations" ? "page" : undefined} className={`nav-item${activeSection === "conversations" ? " is-active" : ""}`} onClick={() => navigate("conversations")} type="button" title="Conversations">
+            <MessageSquareText aria-hidden="true" size={17} /><span>Conversations</span>
+          </button>
+          <button aria-current={activeSection === "settings" ? "page" : undefined} className={`nav-item${activeSection === "settings" ? " is-active" : ""}`} onClick={() => navigate("settings")} type="button" title="Settings">
+            <Settings aria-hidden="true" size={17} /><span>Settings</span>
+          </button>
+        </nav>
+        <div className="sidebar-bottom">
+          <div className={`sidebar-health sidebar-health--${apiState}`} aria-label={`Local API ${apiState}`}>
             <span className="status-dot" aria-hidden="true" />
-            {apiState === "checking" && "Checking service…"}
-            {apiState === "online" && "Connected"}
-            {apiState === "offline" && "Not connected"}
-          </p>
-          {apiState === "offline" && (
-            <button className="retry-button" onClick={() => setAttempt((value) => value + 1)}>
-              Retry connection
-            </button>
-          )}
+            <span>{apiState === "checking" ? "Checking local API" : apiState === "online" ? "Local API connected" : "Local API unavailable"}</span>
+            {apiState === "offline" && <button className="health-retry" onClick={() => setAttempt((value) => value + 1)} type="button">Retry</button>}
+          </div>
+          <button className="low-resource-toggle" aria-pressed={lowResource} onClick={() => setLowResource((value) => !value)} type="button">
+            <Gauge aria-hidden="true" size={16} /><span>Low-resource mode</span><span className="toggle-state">{lowResource ? "On" : "Off"}</span>
+          </button>
+          <button className="collapse-sidebar" onClick={() => setSidebarCollapsed((value) => !value)} type="button" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            {sidebarCollapsed ? <PanelLeftOpen size={17} aria-hidden="true" /> : <PanelLeftClose size={17} aria-hidden="true" />}<span>{sidebarCollapsed ? "Expand" : "Collapse"}</span>
+          </button>
         </div>
-      </section>
+      </aside>
 
-      <ConversationWorkspace />
-
-      <footer className="footer-note">
-        <span className="footer-indicator" aria-hidden="true" />
-        <span>Local development · Provider credentials remain on the backend</span>
-      </footer>
-    </main>
+      <main className="app-main" id="main-content" tabIndex={-1}>
+        <header className="topbar">
+          <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeSection === "overview" ? "Overview" : activeSection === "settings" ? "Settings" : "Conversations"}</strong></div>
+          <div className="topbar-actions"><span className="phase-label">PHASE 04 · INTERFACE</span><span className="keyboard-hint"><Command aria-hidden="true" size={13} /> + ⇧ N</span><button className="mobile-low-resource" aria-pressed={lowResource} onClick={() => setLowResource((value) => !value)} type="button"><Gauge aria-hidden="true" size={15} /><span>Low-resource</span></button></div>
+        </header>
+        <div className="content-column">
+          <section className="welcome" id="overview" aria-labelledby="welcome-title">
+            <p className="eyebrow"><Sparkles aria-hidden="true" size={13} /> YOUR PRIVATE WORKSPACE</p>
+            <h1 id="welcome-title">A thoughtful assistant, kept in your control.</h1>
+            <p className="welcome-copy">Stream conversation-aware responses through the server-configured AI provider. Your conversation history stays in the local JARVIS database.</p>
+          </section>
+          <section className="status-card" aria-labelledby="service-title">
+            <div className="status-card-copy"><p className="eyebrow">SYSTEM CHECK</p><h2 id="service-title">Local API</h2><p className="service-detail">Connection to the versioned health endpoint</p></div>
+            <div className="status-action"><p className={`connection-state connection-state--${apiState}`} role="status"><span className="status-dot" aria-hidden="true" />{apiState === "checking" ? "Checking service…" : apiState === "online" ? "Connected" : "Not connected"}</p>{apiState === "offline" && <button className="retry-button" onClick={() => setAttempt((value) => value + 1)} type="button">Retry connection</button>}</div>
+          </section>
+          <div id="conversations" className="workspace-anchor"><ConversationWorkspace onThemeChange={setTheme} /></div>
+          <footer className="footer-note"><span className="footer-indicator" aria-hidden="true" /><span>Local development · Provider credentials remain on the backend</span><span className="footer-shortcuts">⌘/Ctrl + Shift + N · New conversation&nbsp;&nbsp; | &nbsp;&nbsp;⌘/Ctrl + Shift + L · Focus chat</span></footer>
+        </div>
+      </main>
+    </div>
   );
 }

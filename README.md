@@ -2,15 +2,15 @@
 
 An API-first, local-first personal assistant foundation. The local application owns its UI, conversation history, policy and orchestration; model generation is an optional server-side provider integration.
 
-> **Current status:** Phases 00–03 are implemented. Phase 03 was validated with deterministic fake-provider tests, but a live OpenAI request was not made: no API key is configured and no live/paid request was authorized. Do not proceed to Phase 04 without separate approval.
+> **Current status:** Phases 00–04 are implemented within their documented scope. Phase 03 was validated with deterministic fake-provider tests, but no live OpenAI request was made. Phase 04 frontend/backend regression tests, typecheck, build, and Ruff checks pass; manual target-device/browser/accessibility review remains outstanding. Stop before Phase 05 pending explicit approval.
 
 ## Current capabilities
 
 - FastAPI local API with health, conversation/message persistence, non-secret settings and normalized provider configuration/chat endpoints.
 - SQLite persistence managed through SQLAlchemy and Alembic migrations, including completed assistant responses and available token usage.
-- React/Vite/TypeScript/Tailwind interface for saved conversations, streamed assistant replies, model selector, Markdown/code rendering, copy and stop controls, plus persisted history/preferences.
+- Responsive React/Vite/TypeScript/Tailwind workspace with saved conversations, streaming replies, model selection, Markdown/code rendering, copy/stop controls, dark/system/light themes, safe persisted preferences, responsive navigation, accessible delete confirmation, keyboard shortcuts, and an opt-in low-resource UI mode.
 - One official OpenAI Python SDK adapter using Responses streaming behind a provider-neutral application contract. Chat key and model allowlist remain backend-side.
-- Same-origin Vite `/api` proxy and loopback-only local API/frontend development servers.
+- Same-origin Vite `/api` proxy and local API/frontend development servers. Vite listens on all interfaces for the managed browser preview; keep the backend loopback-bound for normal local use and do not expose it to a LAN/public network.
 - Bounded latest-30-turn / 60,000-character context, 4,096-token output cap, a single transient retry before any output, normalized errors, and persistence only after confirmed completion. Partial/incomplete assistant output is not persisted.
 - Common credential-like strings are blocked from conversation titles/messages; settings accept only an explicit non-secret whitelist. This is best-effort screening, not a secret manager.
 
@@ -98,4 +98,5 @@ See [`docs/TESTING.md`](docs/TESTING.md) and [`docs/PHASE_03_COMPLETION_REPORT.m
 - Phase 01: Foundation and Repository Setup — complete.
 - Phase 02: Database and Persistence — complete; see [`docs/PHASE_02_COMPLETION_REPORT.md`](docs/PHASE_02_COMPLETION_REPORT.md).
 - Phase 03: AI Provider and Chat Engine — implemented and offline-validated with fake provider; live OpenAI interaction unverified. See [`docs/PHASE_03_COMPLETION_REPORT.md`](docs/PHASE_03_COMPLETION_REPORT.md).
-- Phase 04 and later — not started. Do not proceed without separate approval.
+- Phase 04: User Interface and Design System — implemented; automated validations pass, manual target-device QA remains outstanding. See [`docs/PHASE_04_COMPLETION_REPORT.md`](docs/PHASE_04_COMPLETION_REPORT.md).
+- Phase 05 and later — not started. Stop here; Phase 05 requires explicit approval.

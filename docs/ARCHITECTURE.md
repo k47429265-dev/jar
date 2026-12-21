@@ -31,7 +31,7 @@ React + TypeScript browser UI
 Later, on-demand only: isolated cloud sandbox behind a provider-neutral interface.
 ```
 
-The current implementation includes Phases 01–03: local API/config/logging/health, SQLite conversation/settings/message persistence, provider-neutral chat contracts, one OpenAI Responses adapter, and streamed chat UI. Tasks, tools, permissions, memory, workspaces and later modules remain targets, not existing features. Create modules only when their phase starts; do not scaffold empty future features.
+The current implementation includes Phases 01–04: local API/config/logging/health, SQLite conversation/settings/message persistence, provider-neutral chat contracts, one OpenAI Responses adapter, streamed chat UI, and a responsive accessible workspace/design system. Tasks, tools, permissions, memory, workspaces and later modules remain targets, not existing features. Create modules only when their phase starts; do not scaffold empty future features.
 
 ## Trust boundaries and data flow
 
@@ -78,4 +78,6 @@ No agent framework, multi-agent delegation, semantic/vector database, scheduler,
 
 **Phase 03:** normalized provider contracts and OpenAI Responses streaming adapter, server-only key/model config, conversation-aware SSE chat, completed-only assistant persistence with usage metadata, Markdown/code frontend, and fake-provider tests. Live API usage is not verified without credentials.
 
-**Not implemented:** durable tasks, tools/permissions/approvals, workspaces/files, memory, or later roadmap modules. Stop before Phase 04; it requires separate user approval.
+**Phase 04:** responsive React workspace shell, accessible navigation, saved conversation history, system/light/dark theme preference and delete confirmation through the existing safe settings API, responsive CSS design tokens, keyboard shortcuts, reduced motion, browser-local low-resource toggle, and Radix destructive-action dialog. Existing API, database, SSE and persistence architecture is preserved. Manual target-browser/device and assistive-technology QA remain outstanding.
+
+**Not implemented:** durable tasks, tools/permissions/approvals, workspaces/files, memory, or later roadmap modules. Stop before Phase 05 until explicitly approved.
