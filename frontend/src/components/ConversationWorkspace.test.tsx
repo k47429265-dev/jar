@@ -7,7 +7,7 @@ function response(payload: unknown, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => payload };
 }
 
-function createPersistenceMock(configured = true, failChat = false) {
+function createPersistenceMock(configured = true, failChat = false, approvalEvents = false) {
   const conversations = [
     {
       id: "conversation-1",
@@ -93,11 +93,31 @@ function createPersistenceMock(configured = true, failChat = false) {
       sequence += 1;
       const events = [
         `event: start\ndata: {"model_id":"${String(body.model_id)}"}\n\n`,
+        ...(approvalEvents
+          ? [
+              `event: tool_activity\ndata: ${JSON.stringify({
+                tool: "calculator",
+                status: "completed",
+                summary: "Calculate 2 + 2",
+                message: "completed",
+                result: { value: 4 },
+              })}\n\n`,
+              `event: tool_approval\ndata: ${JSON.stringify({
+                approval_id: "approval-1",
+                tool: "workspace_create_file",
+                summary: "Create new file notes.txt in Notes",
+                expires_at: "2026-12-20T00:05:00+00:00",
+              })}\n\n`,
+            ]
+          : []),
         `event: delta\ndata: ${JSON.stringify({ text: "Hello " })}\n\n`,
         `event: delta\ndata: ${JSON.stringify({ text: "from JARVIS." })}\n\n`,
         `event: completed\ndata: ${JSON.stringify({ message: assistantMessage })}\n\n`,
       ].join("");
       return new Response(events, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    }
+    if (url.pathname === "/api/v1/tool-approvals/approval-1/decision" && method === "POST") {
+      return response({ status: body.decision === "approve" ? "approved" : "rejected" });
     }
     if (url.pathname === "/api/v1/settings" && method === "GET") {
       return response({
@@ -279,6 +299,32 @@ describe("ConversationWorkspace", () => {
       expect.objectContaining({ method: "PATCH", body: JSON.stringify({ theme: "dark" }) }),
     ));
     expect(onThemeChange).toHaveBeenCalledWith("dark");
+  });
+
+  it("renders tool results and exposes an explicit approval decision", async () => {
+    const { fetchMock } = createPersistenceMock(true, false, true);
+    vi.stubGlobal("fetch", fetchMock);
+    render(<ConversationWorkspace />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Saved conversation" }));
+    fireEvent.change(await screen.findByLabelText("Message JARVIS"), {
+      target: { value: "Create a note" },
+    });
+    const form = screen.getByLabelText("Message JARVIS").closest("form");
+    if (!form) throw new Error("chat form was not rendered");
+    fireEvent.submit(form);
+
+    expect(await screen.findByText("Tool activity")).toBeTruthy();
+    expect(await screen.findByText(/value/)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Approve this action" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve this action" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/tool-approvals/approval-1/decision",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ decision: "approve" }),
+      }),
+    ));
   });
 
   it("persists the delete-confirmation preference", async () => {

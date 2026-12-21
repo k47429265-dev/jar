@@ -2,14 +2,15 @@
 
 An API-first, local-first personal assistant foundation. The local application owns its UI, conversation history, policy and orchestration; model generation is an optional server-side provider integration.
 
-> **Current status:** Phases 00–04 are implemented within their documented scope. Phase 03 was validated with deterministic fake-provider tests, but no live OpenAI request was made. Phase 04 frontend/backend regression tests, typecheck, build, and Ruff checks pass; manual target-device/browser/accessibility review remains outstanding. Stop before Phase 05 pending explicit approval.
+> **Current status:** Phases 00–05 are implemented within their documented scope. Phase 05 backend/frontend tests, typecheck, build and Ruff checks pass. Structured tool dispatch uses fake providers; no live OpenAI request or paid operation was made. Manual target-device/browser/accessibility review remains outstanding. Stop after Phase 05; do not start Phase 06.
 
 ## Current capabilities
 
 - FastAPI local API with health, conversation/message persistence, non-secret settings and normalized provider configuration/chat endpoints.
 - SQLite persistence managed through SQLAlchemy and Alembic migrations, including completed assistant responses and available token usage.
 - Responsive React/Vite/TypeScript/Tailwind workspace with saved conversations, streaming replies, model selection, Markdown/code rendering, copy/stop controls, dark/system/light themes, safe persisted preferences, responsive navigation, accessible delete confirmation, keyboard shortcuts, and an opt-in low-resource UI mode.
-- One official OpenAI Python SDK adapter using Responses streaming behind a provider-neutral application contract. Chat key and model allowlist remain backend-side.
+- Official OpenAI Python SDK Responses adapter behind a provider-neutral contract, with text streaming and structured tool-call support. Chat key and model allowlist remain backend-side; live tool-schema/provider behavior is unverified.
+- Backend allowlisted tools: current date/time, constrained arithmetic, truthful unavailable project listing, approved workspace listing, bounded text-file reading and no-overwrite text-file creation. Model proposals are strict-schema validated; scope checks are backend-owned; file creation needs an expiring exact-action approval. No shell, arbitrary Python or network tool exists.
 - Same-origin Vite `/api` proxy and local API/frontend development servers. Vite listens on all interfaces for the managed browser preview; keep the backend loopback-bound for normal local use and do not expose it to a LAN/public network.
 - Bounded latest-30-turn / 60,000-character context, 4,096-token output cap, a single transient retry before any output, normalized errors, and persistence only after confirmed completion. Partial/incomplete assistant output is not persisted.
 - Common credential-like strings are blocked from conversation titles/messages; settings accept only an explicit non-secret whitelist. This is best-effort screening, not a secret manager.
@@ -49,6 +50,10 @@ The authoritative product specification is [`JARVIS_Master_Architecture_and_Deve
 6. Open the local Vite URL printed by the command (normally `http://127.0.0.1:5173`). The browser uses the same-origin `/api` proxy. Direct API health check: `http://127.0.0.1:8000/api/v1/health`.
 
 Without a key, persisted conversations remain usable and chat displays a clear provider configuration notice. The configuration endpoint never returns secret material.
+
+## Phase 05 workspace tool setup
+
+Tools default to the built-in registry allowlist. To enable file tools, set `JARVIS_APPROVED_WORKSPACES` in the backend environment to a JSON array of explicitly approved existing absolute directories (see `.env.example`); grant only the read/write permissions you intend. `JARVIS_ENABLED_TOOLS` can restrict tool IDs and `JARVIS_TOOL_APPROVAL_TTL_SECONDS` controls the 30–1800 second approval lifetime. File tools only create new files and never overwrite. The project-list tool truthfully reports unavailable until the planned project catalog exists. File operations fail closed on Windows in this phase. Keep the backend bound to loopback; the API is not authenticated for LAN or public exposure.
 
 ## Database location and protection
 
@@ -99,4 +104,5 @@ See [`docs/TESTING.md`](docs/TESTING.md) and [`docs/PHASE_03_COMPLETION_REPORT.m
 - Phase 02: Database and Persistence — complete; see [`docs/PHASE_02_COMPLETION_REPORT.md`](docs/PHASE_02_COMPLETION_REPORT.md).
 - Phase 03: AI Provider and Chat Engine — implemented and offline-validated with fake provider; live OpenAI interaction unverified. See [`docs/PHASE_03_COMPLETION_REPORT.md`](docs/PHASE_03_COMPLETION_REPORT.md).
 - Phase 04: User Interface and Design System — implemented; automated validations pass, manual target-device QA remains outstanding. See [`docs/PHASE_04_COMPLETION_REPORT.md`](docs/PHASE_04_COMPLETION_REPORT.md).
-- Phase 05 and later — not started. Stop here; Phase 05 requires explicit approval.
+- Phase 05: Typed Tools, Permissions and Approvals — implemented and locally validated; live provider schema behavior and Windows file operations remain unverified. See [`docs/PHASE_05_COMPLETION_REPORT.md`](docs/PHASE_05_COMPLETION_REPORT.md).
+- Phase 06 and later — not started. Stop here; do not begin Phase 06.

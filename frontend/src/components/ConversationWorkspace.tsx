@@ -10,6 +10,8 @@ import {
   type Conversation,
   type Message,
   type Page,
+  type ToolActivity,
+  type ToolApprovalRequest,
 } from "../api";
 
 const MarkdownContent = lazy(() => import("./MarkdownContent"));
@@ -35,6 +37,8 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
   const [streamingText, setStreamingText] = useState("");
   const [partialDraft, setPartialDraft] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [toolApproval, setToolApproval] = useState<ToolApprovalRequest | null>(null);
+  const [toolActivities, setToolActivities] = useState<ToolActivity[]>([]);
   const streamController = useRef<AbortController | null>(null);
   const chatBusyRef = useRef(false);
   const [newTitle, setNewTitle] = useState("");
@@ -215,6 +219,8 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
     setChatError(null);
     setPartialDraft(false);
     setStreamingText("");
+    setToolApproval(null);
+    setToolActivities([]);
     const controller = new AbortController();
     streamController.current = controller;
     let userTurnAdded = false;
@@ -249,6 +255,11 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
             setChatError(streamError.message);
             setPartialDraft(Boolean(streamError.incomplete));
           },
+          onToolApproval: (approval) => setToolApproval(approval),
+          onToolActivity: (activity) => {
+            setToolActivities((current) => [...current, activity]);
+            if (activity.status !== "approval_required") setToolApproval(null);
+          },
         },
       );
     } catch (reason) {
@@ -260,6 +271,29 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
       chatBusyRef.current = false;
       setChatBusy(false);
       streamController.current = null;
+    }
+  }
+
+  async function decideToolApproval(decision: "approve" | "reject"): Promise<void> {
+    if (!toolApproval) return;
+    const pending = toolApproval;
+    setToolApproval(null);
+    try {
+      await apiRequest<{ status: string }>(
+        `/api/v1/tool-approvals/${pending.approval_id}/decision`,
+        { method: "POST", body: JSON.stringify({ decision }) },
+      );
+      setToolActivities((current) => [
+        ...current,
+        {
+          tool: pending.tool,
+          status: decision === "approve" ? "approval_required" : "denied",
+          summary: pending.summary,
+          message: decision === "approve" ? "Approval recorded; operation will proceed." : "You rejected this operation.",
+        },
+      ]);
+    } catch (reason) {
+      setChatError(reason instanceof Error ? reason.message : "Could not record the approval decision.");
     }
   }
 
@@ -478,6 +512,28 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
                 </div>
               </div>
               {chatError && <p className="chat-error" role="alert">{chatError}</p>}
+              {toolApproval && (
+                <section className="tool-approval" aria-label="Tool approval required" role="group">
+                  <p><strong>JARVIS requests approval</strong></p>
+                  <p>{toolApproval.summary}</p>
+                  <p className="tool-approval-expiry">Expires {new Date(toolApproval.expires_at).toLocaleTimeString()}</p>
+                  <button type="button" onClick={() => void decideToolApproval("approve")}>Approve this action</button>
+                  <button type="button" onClick={() => void decideToolApproval("reject")}>Reject</button>
+                </section>
+              )}
+              {toolActivities.length > 0 && (
+                <section className="tool-activity" aria-label="Tool activity" aria-live="polite">
+                  <h4>Tool activity</h4>
+                  <ul>
+                    {toolActivities.map((activity, index) => (
+                      <li key={`${activity.tool}-${index}`}>
+                        <strong>{activity.tool}</strong>: {activity.summary ?? activity.status} — {activity.message ?? activity.status}
+                        {activity.result && <pre>{JSON.stringify(activity.result, null, 2)}</pre>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
               {chatLoading && <p className="chat-state" role="status">Loading chat configuration…</p>}
               {!chatLoading && !chatConfiguration && (
                 <p className="chat-state">Could not load provider settings. Retry the page after checking the local API.</p>

@@ -108,6 +108,50 @@ class Conversation(Base):
     )
 
 
+class ToolApproval(Base):
+    """Exact-action, expiring and single-use approval for a tool call."""
+
+    __tablename__ = "tool_approvals"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'consumed', 'expired')",
+            name="ck_tool_approvals_status",
+        ),
+        Index("ix_tool_approvals_status_expires", "status", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tool_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    action_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    summary: Mapped[str] = mapped_column(String(240), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=lambda: datetime.now(UTC)
+    )
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class ToolAuditRecord(Base):
+    """Operational metadata for every attempted tool execution; no raw arguments/results."""
+
+    __tablename__ = "tool_audit_records"
+    __table_args__ = (
+        CheckConstraint("length(action_hash) = 64", name="ck_tool_audit_hash_length"),
+        Index("ix_tool_audit_created_at", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    tool_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    action_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    risk: Mapped[str] = mapped_column(String(32), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(32), nullable=False)
+    summary: Mapped[str] = mapped_column(String(240), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=lambda: datetime.now(UTC)
+    )
+
+
 class Message(Base):
     """A user- or assistant-attributed text entry in a conversation."""
 
