@@ -82,7 +82,7 @@ def upgrade() -> None:
         sa.Column("source_url", sa.String(500), nullable=False),
         sa.Column("effective_from", sa.DateTime(), nullable=False),
         sa.Column("effective_until", sa.DateTime(), nullable=True),
-        sa.Column("verified_at", sa.DateTime(), nullable=False),
+        sa.Column("recorded_at", sa.DateTime(), nullable=False),
         sa.Column("created_at", sa.DateTime(), nullable=False),
         sa.CheckConstraint("input_usd_per_million >= 0", name="ck_model_price_input_nonnegative"),
         sa.CheckConstraint("output_usd_per_million >= 0", name="ck_model_price_output_nonnegative"),

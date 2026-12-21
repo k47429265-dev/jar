@@ -1,7 +1,7 @@
 # Proposed technology stack
 
 **Snapshot checked:** 2026-12-20
-**Status:** Phases 01–03 stack implemented and lockfiles updated. Python 3.11.2 / Node 22.22.3 runner verified; recheck upstream releases before upgrades. Live provider is not verified.
+**Status:** Phases 01–07 stack implemented and lockfiles updated. Python 3.11.2 / Node 22.22.3 runner verified; recheck upstream releases before upgrades. Phase 07 public model/pricing facts were rechecked, but live provider behavior remains unverified.
 
 ## Primary runtime matrix
 

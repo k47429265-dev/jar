@@ -2,7 +2,7 @@
 
 An API-first, local-first personal assistant foundation. The local application owns its UI, conversation history, policy and orchestration; model generation is an optional server-side provider integration.
 
-> **Current status:** Phases 00–06 are implemented within their documented scope. Phase 07 adds model routing, local budget reservations/usage accounting and a usage dashboard; backend (59 tests), frontend (16 tests), migration, typecheck and build validations passed using fakes. Phase 07 remains open pending current provider model/pricing review and final acceptance review. No live/paid provider call was made. Do not start Phase 08; wait for explicit approval.
+> **Current status:** Phases 00–07 are implemented within their documented, locally verifiable scope. Phase 07 includes provider/model routing, local cost reservations and usage accounting, and a usage dashboard. Current public model/pricing sources were rechecked; backend (67 tests), frontend (16 tests), migration, typecheck and build validations passed using fake providers. Live provider/billing behavior and manual browser/accessibility review remain unverified. Do not start Phase 08 without explicit approval.
 
 ## Current capabilities
 
@@ -108,5 +108,5 @@ See [`docs/CURRENT_PHASE.md`](docs/CURRENT_PHASE.md), [`docs/PROGRESS.md`](docs/
 - Phase 04: User Interface and Design System — implemented; automated validations pass, manual target-device QA remains outstanding. See [`docs/PHASE_04_COMPLETION_REPORT.md`](docs/PHASE_04_COMPLETION_REPORT.md).
 - Phase 05: Typed Tools, Permissions and Approvals — implemented and locally validated; live provider schema behavior and Windows file operations remain unverified. See [`docs/PHASE_05_COMPLETION_REPORT.md`](docs/PHASE_05_COMPLETION_REPORT.md).
 - Phase 06: Agent Runtime and Task Planning — implemented and automated-validated with fake providers and controlled tools. Live planner schema acceptance/provider behavior and manual UI/accessibility QA remain unverified. See [`docs/PHASE_06_COMPLETION_REPORT.md`](docs/PHASE_06_COMPLETION_REPORT.md).
-- Phase 07: Cost Management and Multi-Model Routing — implemented and locally automated-validated, but final gate remains open pending current model/pricing review. Do not start Phase 08 without explicit approval. See [`docs/PHASE_07_COMPLETION_REPORT.md`](docs/PHASE_07_COMPLETION_REPORT.md).
+- Phase 07: Cost Management and Multi-Model Routing — complete within local acceptance scope; current public model/pricing metadata reviewed, automated checks pass. Live provider/billing and manual UI validation remain outstanding. Do not start Phase 08 without explicit approval. See [`docs/PHASE_07_COMPLETION_REPORT.md`](docs/PHASE_07_COMPLETION_REPORT.md).
 - Phase 08–20 — not started.

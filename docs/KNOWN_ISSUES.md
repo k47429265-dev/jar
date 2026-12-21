@@ -1,9 +1,9 @@
 # Known issues and unresolved questions
 
-**Last checked:** 2026-12-21. These are known boundaries, not reported runtime bugs.
+**Last checked:** 2026-12-20. These are known boundaries, not reported runtime bugs.
 
 1. **Target hardware unknown.** Inspected specs are from an Arena execution container, not the user's laptop. Need target OS, CPU/RAM/free disk, browser and deployment preference before promising compatibility or desktop packaging.
-2. **Phase 07 is not fully closed.** Provider registry, local cost management, routing APIs/UI and migration are implemented and automated-validated. Recheck model identifiers/capabilities and dated prices against current provider sources; complete a final integration review before calling Phase 07 complete. No Phase 08 code has started.
+2. **Phase 07 external behavior remains unverified.** Local acceptance is complete and public model identifiers/capabilities/prices were rechecked against official pages on 2026-12-20. Live provider authentication, schemas, billing/retention and invoice reconciliation remain unverified; manual browser/device/accessibility review was not run. No Phase 08 code has started.
 3. **Python 3.14 not executed here.** Dependencies and tests ran on Python 3.11.2; an earlier `uv python install 3.14.11` failed because the runner did not trust the GitHub certificate chain. TLS verification was not bypassed. Python 3.14 remains preferred but unverified here.
 4. **Node differs from preferred baseline.** Frontend dependencies/build were tested on Node 22.22.3, meeting checked Vite/Vitest/jsdom engines. Node 24 LTS is recommended but not tested here.
 5. **SQLite data is unencrypted at rest.** The default per-user directory and POSIX database file are owner-only where the filesystem supports permissions, but this is not encryption. Protect the OS account/disk. Backups are unencrypted local copies.

@@ -673,7 +673,22 @@ class GeminiOpenAICompatibleProvider:
                 raise ProviderFailure(
                     "response_incomplete", "The Gemini stream ended before completion."
                 )
-            calls = tuple(ProviderFunctionCall(**tool_parts[index]) for index in sorted(tool_parts))
+            calls_list: list[ProviderFunctionCall] = []
+            for index in sorted(tool_parts):
+                record = tool_parts[index]
+                fields = (record.get("id"), record.get("name"), record.get("arguments"))
+                if not all(isinstance(value, str) and value for value in fields):
+                    raise ProviderFailure(
+                        "invalid_tool_call", "The model returned an invalid tool request."
+                    )
+                calls_list.append(
+                    ProviderFunctionCall(
+                        call_id=record["id"],
+                        name=record["name"],
+                        arguments=record["arguments"],
+                    )
+                )
+            calls = tuple(calls_list)
             continuation: tuple[dict[str, object], ...] = ()
             if calls:
                 message = {

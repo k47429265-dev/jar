@@ -5,8 +5,10 @@ from __future__ import annotations
 import asyncio
 import json
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 from app.chat import ChatDelta, ChatFinished, ChatTurn, ProviderFailure, TokenUsage
@@ -20,7 +22,7 @@ from app.costs import (
     resolve_model,
 )
 from app.database import Database
-from app.models import UsagePolicy
+from app.models import AgentTask, UsagePolicy, UsageRecord
 from app.provider_runtime import MeteredProvider, ProviderRegistry
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -65,13 +67,72 @@ def test_auto_routing_uses_economical_simple_and_complex_roles(database: Databas
     assert complex_request.qualified_id == "openai:gpt-6.1-terra"
 
 
+def test_reservation_rejects_output_budget_beyond_context_limit(database: Database) -> None:
+    settings, manager = _configured_cost_manager(database)
+    with database.session_factory() as session:
+        choice = resolve_model(session, settings, "openai:gpt-6-luna", role="simple")
+    constrained_choice = replace(choice, max_context_tokens=1_500)
+
+    with pytest.raises(ProviderFailure) as error:
+        manager.reserve(
+            constrained_choice,
+            UsageScope(scope_id="context-limit-test", operation="chat"),
+            [{"role": "user", "content": "hello"}],
+            [],
+        )
+    assert error.value.code == "model_context_exceeded"
+    with database.session_factory() as session:
+        assert session.query(UsageRecord).count() == 0
+
+
+def test_invalid_tool_response_keeps_reservation_uncertain(database: Database) -> None:
+    settings, manager = _configured_cost_manager(database)
+    with database.session_factory() as session:
+        choice = resolve_model(session, settings, "openai:gpt-6-luna", role="simple")
+    reservation = manager.reserve(
+        choice,
+        UsageScope(scope_id="malformed-response", operation="chat"),
+        [{"role": "user", "content": "hello"}],
+        [],
+    )
+
+    manager.settle(
+        reservation,
+        None,
+        started_at=datetime.now(UTC),
+        error_code="invalid_tool_call",
+    )
+    with database.session_factory() as session:
+        record = session.get(UsageRecord, reservation.id)
+    assert record is not None
+    assert record.status == "uncertain"
+    assert record.reserved_micros == reservation.reserved_micros
+
+
 def test_reservations_block_over_budget_and_settlement_remains_an_estimate(
     database: Database,
 ) -> None:
     settings, manager = _configured_cost_manager(database)
     with database.session_factory() as session:
         choice = resolve_model(session, settings, "openai:gpt-6-luna", role="simple")
-    scope = UsageScope(scope_id="test-scope", operation="chat")
+    task_id = str(uuid4())
+    now = datetime.now(UTC)
+    with database.session_factory.begin() as session:
+        session.add(
+            AgentTask(
+                id=task_id,
+                request_text="test task",
+                model_id=choice.qualified_id,
+                status="queued",
+                created_at=now,
+                updated_at=now,
+            )
+        )
+    scope = UsageScope(
+        scope_id=task_id,
+        operation="task_planning",
+        task_id=task_id,
+    )
 
     reservation = manager.reserve(choice, scope, [{"role": "user", "content": "hello"}], [])
     assert reservation.reserved_micros > 0
@@ -95,6 +156,8 @@ def test_reservations_block_over_budget_and_settlement_remains_an_estimate(
     settled = next(item for item in result["recent"] if item["status"] == "settled")
     assert settled["confirmed_usd"] is None
     assert settled["estimated_usd"] != "0.000000"
+    assert settled["task_id"] == task_id
+    assert result["most_expensive_tasks"][0]["scope_id"] == task_id[:12]
 
 
 def test_concurrent_reservations_serialize_against_one_task_budget(database: Database) -> None:
@@ -230,6 +293,14 @@ def test_usage_api_policy_and_catalog_are_local_and_validate_limits(client: Test
     assert catalog.status_code == 200
     assert catalog.json()["items"]
     assert all(not model["configured"] for model in catalog.json()["items"])
+    profiles = {model["id"]: model for model in catalog.json()["items"]}
+    assert profiles["openai:gpt-6-luna"]["max_context_tokens"] == 1_050_000
+    assert profiles["openai:gpt-6.1-terra"]["max_context_tokens"] == 1_050_000
+    assert profiles["gemini:gemini-3.6-flash"]["max_context_tokens"] == 1_048_576
+    assert Decimal(
+        profiles["gemini:gemini-3.6-flash"]["price"]["input_usd_per_million"]
+    ) == Decimal("0.75")
+    assert profiles["gemini:gemini-3.6-flash"]["price"]["effective_until"] == "2027-01-01T00:00:00Z"
 
     invalid = client.patch(
         "/api/v1/usage/policy",

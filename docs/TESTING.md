@@ -6,9 +6,9 @@
 
 | Command / check | Actual result |
 |---|---|
-| Backend `.venv/bin/ruff format --check app migrations tests` | Passed; 36 files already formatted |
+| Backend `.venv/bin/ruff format --check app migrations tests` | Passed; 37 files already formatted |
 | Backend `.venv/bin/ruff check app migrations tests` | Passed; all checks passed |
-| Backend `.venv/bin/pytest -q` | **62 passed**; includes policy/catalog APIs, cost-boundary and concurrent-reservation checks, simple/complex routing, estimated settlement, fallback privacy classification/pre-output behavior, and existing phase regressions |
+| Backend `.venv/bin/pytest -q` | **67 passed**; includes Gemini fake-SDK completion/stream/tool/usage contracts, malformed tool-call rejection and uncertain reservation handling, current model metadata, plus policy/catalog APIs, budget/concurrency, routing, fallback and prior phase regressions |
 | Fresh isolated SQLite migration | Passed; upgrade to head, all 16 ORM metadata tables present, Alembic check “No new upgrade operations detected.” |
 | Frontend `npm test -- --reporter=dot` | **16 passed** in 5 files, including integrated dashboard, zero-budget disabled chat and no-key conditions |
 | Frontend `npm run typecheck` | Passed |
@@ -120,6 +120,6 @@ Python 3.14.11 acquisition via uv previously failed because the runner did not t
 
 ## Later-phase validation plan
 
-- **04, 06 and 07:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release. Phase 07 remains open pending current price/model review.
+- **04, 06 and 07:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release. Phase 07 local acceptance is complete; its live provider/billing and manual UI limitations remain documented.
 - **08–11:** Workspace/ZIP boundaries, snapshots/restore/export; actual isolated builds/tests with bounded logs; never claim unexecuted code works.
 - **12–20:** memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows. Do not begin Phase 08 before explicit approval.

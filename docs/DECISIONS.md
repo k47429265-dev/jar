@@ -118,7 +118,7 @@
 - **Rationale:** Satisfies Phase 07 while retaining existing authorization and task runtime boundaries, preventing implicit spend, and avoiding unnecessary SDK/UI dependencies.
 - **Alternatives:** Unbudgeted defaults (rejected because user maximum spend is unknown); assume free Gemini tier is private (rejected based on official terms); unconditional fallback (rejected because it bypasses user provider/privacy choice); replace OpenAI with a new SDK or add a router framework (rejected as excess dependencies and migration risk).
 - **Consequences:** Existing provider calls are disabled until local budgets are configured. Real account entitlements, token billing, and Gemini schema compatibility remain unverified without an explicitly authorized live test. See [`PHASE_07_ARCHITECTURE_REVIEW.md`](PHASE_07_ARCHITECTURE_REVIEW.md).
-- **Sources checked 2026-12-20:** https://ai.google.dev/gemini-api/docs/openai · https://aistudio.google.com/docs/models/gemini-3.6-flash · https://ai.google.dev/gemini-api/terms · https://developers.openai.com/api/docs/pricing · https://developers.openai.com/api/docs/models/gpt-6.1-terra
+- **Sources checked 2026-12-20 and rechecked during final Phase 07 review:** https://ai.google.dev/gemini-api/docs/openai · https://aistudio.google.com/docs/models/gemini-3.6-flash · https://ai.google.dev/gemini-api/terms · https://developers.openai.com/api/docs/pricing · https://developers.openai.com/api/docs/models/gpt-6-luna · https://developers.openai.com/api/docs/models/gpt-6.1-terra. Current public prices/model metadata matched the catalog; no live provider call or invoice was verified.
 
 ## Decision log policy
 

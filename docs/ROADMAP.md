@@ -1,6 +1,6 @@
 # JARVIS roadmap
 
-This roadmap mirrors the master specification. Implement one phase at a time, satisfy its acceptance criteria, update records, and stop at its boundary. Phases 00–06 are implemented within their documented boundaries. Phase 07 has a local implementation and passing automated checks, but its final gate remains open; live provider behavior and manual browser/device/accessibility verification remain unverified.
+This roadmap mirrors the master specification. Implement one phase at a time, satisfy its acceptance criteria, update records, and stop at its boundary. Phases 00–07 are implemented within their documented local boundaries. Phase 07's current public model/pricing metadata and local integration were reviewed; live provider behavior and manual browser/device/accessibility verification remain unverified.
 
 | Phase | Scope | Status / gate |
 |---:|---|---|
@@ -11,7 +11,7 @@ This roadmap mirrors the master specification. Implement one phase at a time, sa
 | 04 | Primary UI and design system | Implemented; automated validation passes. Manual browser/target-device QA and assistive-tech audit remain unrun |
 | 05 | Typed tools, permissions and approvals | Implemented and automated-validated; see Phase 05 completion report. Live provider validation remains outstanding |
 | 06 | Bounded durable agent runtime | Complete locally: durable SQLite task/run/step/event/checkpoint state, registry-bound plans, approval/input waits, recovery and task inspector. No live model call |
-| 07 | Cost accounting and multi-model routing | Implemented and locally automated-validated (62 backend tests, 16 frontend tests, migration/typecheck/build); final gate open pending current pricing/model verification and final review. No live/paid use. Stop here |
+| 07 | Cost accounting and multi-model routing | Complete within local acceptance scope (67 backend tests, 16 frontend tests, migration/typecheck/build); current public pricing/model metadata reviewed. Live/paid use and manual UI/accessibility review remain unverified. Stop here and await approval |
 | 08 | Isolated project workspaces/file management | Not started; wait for explicit Phase 07 approval |
 | 09 | Real software generation and modification | Not started |
 | 10 | Isolated cloud execution and preview | Not started; sandbox provider/billing approval required |

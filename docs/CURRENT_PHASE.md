@@ -2,38 +2,44 @@
 
 **As of:** 2026-12-20 (UTC)
 **Current phase:** Phase 07 — Cost Management and Multi-Model Routing
-**Status:** Implemented locally and automated-validated; **not yet declared complete** pending final integration review and current provider pricing/model verification.
+**Status:** Locally implemented and acceptance-validated. Production provider behavior and manual UI/accessibility review remain unverified. User review is requested before Phase 08.
 **Next phase:** Phase 08 — not started; wait for explicit approval.
 
-## Prior phase gate
+## Prior phase verification
 
-Phase 06 is genuinely implemented and complete within its documented boundary. Its task state machine, durable SQLite state, validated task/tool plans, bounded execution, pause/resume/cancel, persisted approval/input waits, restart recovery, reconciliation, inspector and controlled-tool/fake-provider coverage are documented in `PHASE_06_COMPLETION_REPORT.md` and `PHASE_06_ARCHITECTURE_REVIEW.md`. Prior Phase 06 automated checks passed (53 backend tests, 15 frontend tests, Ruff, migration check, typecheck and production build). No live/paid provider call was used. Phase 07 work below builds on that existing implementation; Phase 08 has not been started.
+Phase 06 is complete within its documented local boundary. Its durable SQLite task state, validated tool plans, bounded execution, pause/resume/cancel, persisted approval/input waits, recovery/reconciliation, inspector, and fake-provider/controlled-tool coverage are documented in `PHASE_06_COMPLETION_REPORT.md` and `PHASE_06_ARCHITECTURE_REVIEW.md`. Its prior validation passed (53 backend tests, 15 frontend tests, Ruff, migration check, typecheck, and production build). No live/paid provider call was used.
 
-## Phase 07 delivered so far
+## Phase 07 delivered
 
-- Added a provider/model registry with logical roles (`simple`, `general`, `complex`, `planning`), capability and privacy metadata, explicit model overrides, deterministic complexity routing, and an optional paid Gemini-compatible adapter alongside OpenAI.
-- Added effective-dated token-price records, immutable per-request price snapshots, conservative bounded request/output-cost reservations, settlement from provider-reported token usage labeled as an estimate, uncertain-outcome holds, UTC daily/monthly and per-task limits, warning thresholds, and bounded calls/output tokens.
-- Added serialized SQLite reservations before paid provider calls, task/conversation associations, fail-closed behavior for absent configuration/prices/limits, provider/API-key privacy gates, and opt-in fallback that only retries pre-output transient failures when the fallback is configured, priced, capability/role eligible, and has the same privacy classification.
-- Added `/api/v1/usage` dashboard, policy, model profile/catalog and effective-dated pricing APIs; the pricing editor only accepts provider documentation hosts. Price-entry timestamps are explicitly recorded, not represented as independently verified.
-- Integrated the local usage/budget dashboard into the frontend, with budget and routing controls, model/privacy display, editable prices, recent ledger, warnings and spend breakdown. Chat/task creation is blocked while budgets are unconfigured; provider credentials remain backend-only.
-- Added ADR-0015 and the Phase 07 architecture review. No production dependency or new orchestration framework was added; automated tests use fake credentials and do not contact providers.
+- Provider/model registry with logical `simple`, `general`, `complex`, and `planning` roles; capability/privacy metadata; explicit overrides; deterministic complexity routing; optional paid-confirmed Gemini-compatible adapter alongside OpenAI.
+- Effective-dated token prices, per-request price snapshots, conservative input/output reservations, provider-usage settlement clearly labeled as estimates, uncertain holds, serialized SQLite reservations, UTC daily/monthly/task limits, warnings, output/call caps, and fail-closed configuration/pricing/budget checks.
+- Task/conversation usage association and opt-in fallback only for eligible pre-output transient failures with matching privacy classification. Provider keys and paid-service attestation remain backend-only.
+- Usage/policy/catalog/pricing APIs and integrated usage dashboard. No new production dependency or orchestration framework.
+- Corrected streamed Gemini tool-call validation so incomplete calls fail safely; malformed tool-call outcomes now retain an uncertain budget reservation instead of releasing it. Corrected model context metadata to match current official model cards while retaining JARVIS's smaller output cap. Renamed pricing-record timestamp metadata to `recorded_at` to avoid implying independent verification.
 
-## Verification performed for current Phase 07 work
+## Current-source verification (2026-12-20)
 
-- Backend: Ruff format check and lint passed; **62 pytest tests passed**.
-- Migration: isolated temporary SQLite database upgraded to head; all **16** metadata tables were present and `alembic check` reported “No new upgrade operations detected.”
-- Frontend: **16 Vitest tests passed** in 5 files; TypeScript typecheck passed; Vite production build passed.
-- Coverage added for missing provider configuration, simple/complex auto routing, sequential and concurrent reservation/rejection/settlement, estimate labeling, allowed pre-output fallback and after-output/privacy mismatch denial, usage/model/policy APIs, pricing source host checks and zero-budget chat blocking.
-- No live/paid provider calls or real account/key access were performed.
+Checked official provider documentation directly:
 
-## Remaining acceptance and verification limits
+- OpenAI's current model pages list `gpt-6-luna` and `gpt-6.1-terra` as available, with Responses streaming/function calling support, 1,050,000-token context windows, and standard short-context token prices of $0.10/$0.50 and $1.00/$5.00 per million input/output tokens respectively. Application output caps remain deliberately much lower.
+- Google's Gemini 3.6 Flash model card lists the stable model, 1,048,576-token input context, function calling/structured outputs, and paid standard token prices of $0.75/$3.75 through 2026-12-31, changing to $1.50/$7.50 on 2027-01-01. Its OpenAI-compatibility documentation describes the Chat Completions endpoint, tools, streaming, and usage inclusion.
+- The code's effective-dated prices and model-context metadata match those facts. This validates current public documentation only; it does not verify account access, live SDK behavior, entitlements, actual billing, privacy retention, or invoice reconciliation.
 
-- Review seeded model identifiers, capabilities and effective-dated rates against current official provider pages before enabling real usage. Provider prices, account entitlements and routing support are point-in-time facts; the current price source/user-entered values are not independently validated or a billing quote.
-- Automated adapter coverage is still not equivalent to live provider compatibility, actual token billing, provider outages, regional entitlement, retention, or invoice reconciliation. Live testing requires explicit user authorization; none has been given or performed.
-- The local ledger reports estimated USD from provider-reported token counts; it does not reconcile an invoice, taxes, non-token add-ons, account-level limits, or charges after the process loses connectivity. Unknown-cost models are blocked. An uncertain request retains its full reservation until manual reconciliation.
-- No manual real-browser, accessibility, target-device, or visual QA was run. The dashboard compiles and passes component/app tests.
-- SQLite budget writes are serialized locally; this is not a provider-side or cross-installation hard cap. Only one local application database is within the accounting boundary.
+## Validation run
 
-**Gate:** Phase 07 remains in progress pending final pricing/model verification and review of the remaining limits above. Do not begin Phase 08. Wait for user approval after reporting the Phase 07 state.
+- Backend: Ruff lint passed; Ruff formatting check passed (37 files); **67 pytest tests passed**.
+- Fresh isolated SQLite database: upgraded to Alembic head, **16 tables** present, Alembic check reported “No new upgrade operations detected.”
+- Frontend: **16 Vitest tests passed** in 5 files; TypeScript typecheck and Vite production build passed.
+- `git diff --check` passed after final edits.
+- No live provider request, account/key access, or paid operation was performed. GitHub reported no PR status checks in the prior review; no CI pass is claimed.
+
+## Remaining limitations
+
+- Live OpenAI/Gemini authentication, tool-schema acceptance, response/usage normalization, account entitlements, outages/fallback, actual billing and invoice reconciliation remain unverified. No live request was authorized or made.
+- The local ledger is not a provider/account hard cap; only requests through this SQLite install are included. Token estimates omit taxes, non-token charges, currency changes, and charges outside the app. Production budgets remain zero by default.
+- Manual browser, accessibility, target-device and visual QA remains unrun. Automated component tests, typecheck and build do not replace those checks.
+- Public model/pricing pages can change; these verified values are dated snapshots, not guarantees or quotes. User-entered rates are recorded, not independently verified.
+
+**Phase boundary:** Phase 07 is complete within the implemented and locally verifiable scope; external provider behavior and manual UI validation are explicitly outstanding. Do not begin Phase 08 until the user reviews this report and explicitly approves proceeding.
 
 See [`PHASE_07_ARCHITECTURE_REVIEW.md`](PHASE_07_ARCHITECTURE_REVIEW.md), [`PHASE_07_COMPLETION_REPORT.md`](PHASE_07_COMPLETION_REPORT.md), [`DECISIONS.md`](DECISIONS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`API_REFERENCE.md`](API_REFERENCE.md), [`SECURITY.md`](SECURITY.md), [`TESTING.md`](TESTING.md), [`PROGRESS.md`](PROGRESS.md), and [`ROADMAP.md`](ROADMAP.md).

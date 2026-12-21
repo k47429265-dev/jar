@@ -428,7 +428,7 @@ class ModelPrice(Base):
     source_url: Mapped[str] = mapped_column(String(500), nullable=False)
     effective_from: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     effective_until: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
-    verified_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
 
 

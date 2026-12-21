@@ -1,6 +1,6 @@
 # API reference
 
-**Status:** Phases 01–07 implement local health, persisted conversations/messages/preferences, normalized multi-provider chat, typed tool dispatch, scoped workspace operations, exact-action approvals, durable bounded tasks, local cost controls and usage dashboard. Phase 07 is still under final review; see its completion report.
+**Status:** Phases 01–07 implement local health, persisted conversations/messages/preferences, normalized multi-provider chat, typed tool dispatch, scoped workspace operations, exact-action approvals, durable bounded tasks, local cost controls and usage dashboard. Phase 07 is complete within its local acceptance scope; live provider and manual UI validation remain unverified. See its completion report.
 **Base path:** `/api/v1`
 **Updated:** 2026-12-20.
 

@@ -1,6 +1,6 @@
 # JARVIS architecture baseline
 
-**Status:** Phases 01–06 are implemented within their documented boundaries; Phase 07+ remains target architecture.
+**Status:** Phases 01–07 are implemented within their documented local boundaries; Phase 08+ remains target architecture.
 **Source of truth:** Master specification sections 3–14.
 **Updated:** 2026-12-20.
 

@@ -136,7 +136,7 @@ def _default_profile(provider: str, model_id: str, now: datetime) -> ModelProfil
         privacy_class, notice, context, output = (
             "api_no_training_default",
             OPENAI_NOTICE,
-            272_000,
+            1_050_000,
             4096,
         )
         label = "GPT-6 Luna · economical"
@@ -146,7 +146,7 @@ def _default_profile(provider: str, model_id: str, now: datetime) -> ModelProfil
         privacy_class, notice, context, output = (
             "api_no_training_default",
             OPENAI_NOTICE,
-            272_000,
+            1_050_000,
             4096,
         )
         label = "GPT-6.1 Terra · advanced"
@@ -302,7 +302,7 @@ def ensure_cost_catalog(database: Database, settings: Settings) -> None:
                     source_url=source,
                     effective_from=effective_from,
                     effective_until=effective_until,
-                    verified_at=now,
+                    recorded_at=now,
                     created_at=now,
                 )
             )
@@ -501,6 +501,11 @@ class CostManager:
                 )
             price = active_price(session, choice, now)
             output_limit = min(policy.max_output_tokens, choice.max_output_tokens)
+            if request_tokens + output_limit > choice.max_context_tokens:
+                raise ProviderFailure(
+                    "model_context_exceeded",
+                    "The bounded request and output cap exceed the selected model context limit.",
+                )
             reserve_micros = (
                 calculate_cost_micros(
                     request_tokens,
@@ -643,7 +648,6 @@ class CostManager:
                     "provider_authentication",
                     "model_not_available",
                     "model_capability_unsupported",
-                    "invalid_tool_call",
                     "provider_rate_limited",
                 }:
                     record.status = "released"
@@ -700,7 +704,7 @@ def budget_snapshot(session: Session, *, now: datetime | None = None) -> dict[st
     day_start = datetime.combine(current.date(), time.min, tzinfo=UTC)
     month_start = datetime(current.year, current.month, 1, tzinfo=UTC)
 
-    def sums_since(start: datetime) -> tuple[int, int, int]:
+    def sums_since(start: datetime) -> tuple[int, int, int, int]:
         confirmed = int(
             session.scalar(
                 select(func.coalesce(func.sum(UsageRecord.confirmed_micros), 0)).where(

@@ -181,7 +181,7 @@ def _profile_response(profile: ModelProfile, settings, session: Session) -> dict
             "source_url": price.source_url,
             "effective_from": price.effective_from,
             "effective_until": price.effective_until,
-            "recorded_at": price.verified_at,
+            "recorded_at": price.recorded_at,
         }
     except Exception:
         price_read = None
@@ -391,7 +391,7 @@ def get_pricing(request: Request) -> dict[str, object]:
                     source_url=item.source_url,
                     effective_from=item.effective_from,
                     effective_until=item.effective_until,
-                    recorded_at=item.verified_at,
+                    recorded_at=item.recorded_at,
                     active=item.effective_from <= now
                     and (item.effective_until is None or item.effective_until > now),
                 ).model_dump()
@@ -456,7 +456,7 @@ def add_pricing(
             source_url=str(payload.source_url),
             effective_from=start,
             effective_until=end,
-            verified_at=utc_now(),
+            recorded_at=utc_now(),
             created_at=utc_now(),
         )
         session.add(price)
