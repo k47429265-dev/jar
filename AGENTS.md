@@ -1,7 +1,7 @@
 # Instructions for future JARVIS development sessions
 
 1. Before coding, read the master specification (`JARVIS_Master_Architecture_and_Development_Plan.docx`), this file, `README.md`, and `docs/CURRENT_PHASE.md`, `docs/PROGRESS.md`, `docs/DECISIONS.md`, `docs/KNOWN_ISSUES.md`, and the relevant architecture/research documentation.
-2. Work on **one phase only**. Verify the latest `docs/CURRENT_PHASE.md` and the user's approval before starting. Phases 00–08 are implemented within their documented local boundaries; external provider behavior and manual browser/device/accessibility QA remain unverified where reported. Stop at the currently approved phase boundary and wait for explicit approval before proceeding.
+2. Work on **one phase only**. Verify the latest `docs/CURRENT_PHASE.md` and the user's approval before starting. Phases 00–13 are implemented within their documented local boundaries; external provider/model behavior and manual browser/device/accessibility QA remain unverified where reported. Stop at the currently approved phase boundary and wait for explicit approval before proceeding.
 3. Preserve the specified API-first, local-first, modular-monolith architecture. Record any justified deviation in `docs/DECISIONS.md`; never silently substitute a provider or framework.
 4. Verify current official documentation, supported runtime/dependency compatibility, model IDs/capabilities, data handling, and pricing immediately before using them. Record sources and the check date. A researched proposal is not an integration test.
 5. Do not create accounts, enable billing, spend credits, or make paid/live provider requests without the user's explicit permission. Do not ask for secrets in chat; use backend-only configuration and `.env.example` with placeholders if a later phase requires it.
@@ -21,5 +21,5 @@
 - Phase 03 supports model selection from a server-side allowlist, latest 30-turn context, `store: false`, bounded output/retry, stop/cancellation, normalized errors, and completed-only assistant persistence with available usage. Partial assistant output is not persisted.
 - Phase 04 added responsive browser UI/navigation, safe preference controls, accessible dialogs, and local low-resource behavior; its historical scope did not include agent or project features.
 - Phase 05–08 now provide registered tools/approvals, durable tasks, cost controls, and isolated project workspaces. Memory and later roadmap modules remain unimplemented.
-- Proposed sandbox candidate only: E2B; selection/integration remains Phase 10 work, and no account or paid feature was activated.
+- Sandbox adapter: optional E2B integration is present but disabled by default; no account, key, or paid feature was activated. Phase 11 reuses existing metered provider and sandbox boundaries; no live repair was executed.
 - The available machine is an Arena execution container, **not confirmed as the user's laptop**. Do not treat its hardware/software as the target device.

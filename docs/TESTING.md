@@ -1,21 +1,76 @@
 # Testing and quality strategy
 
-**Updated:** 2026-12-20. Results below are from the Arena Debian 12 container (Python 3.11.2, Node 22.22.3/npm 10.9.8), not the user's laptop. Provider behavior was tested only through fakes; no live API calls were made.
+**Updated:** 2026-12-20. Results below are from the Arena Debian 12 container (Python 3.11.2, Node 22.22.3/npm 10.9.8), not the user's laptop. Research/provider behavior was tested only through controlled fakes; no live API calls were made.
 
-## Phase 09 final local validation
+## Phase 13 final local validation
+
+| Command / check | Actual result |
+|---|---|
+| Backend `.venv/bin/ruff check app migrations tests` | Passed |
+| Backend `.venv/bin/ruff format --check app migrations tests` | Passed; 59 files already formatted |
+| Backend `.venv/bin/pytest -q` | **140 passed**, including 10 Phase 13 provider/API/report tests |
+| Backend `.venv/bin/alembic upgrade head` and `alembic check` | Passed; no new schema operations |
+| Backend `.venv/bin/python -m pip check` | Passed; no broken requirements |
+| `.venv/bin/uv lock --check` | Passed; resolved 57 locked packages |
+| Frontend `npm test` | **23 passed** across 9 Vitest files |
+| Frontend `npm run typecheck` | Passed |
+| Frontend `npm run build` | Passed; Research workspace is a lazy-loaded chunk |
+| `git diff --check` | Passed |
+| Live Tavily search/account/key/billing | Not performed; tests use `httpx.MockTransport` and fake provider responses |
+| Manual browser/device/accessibility review | Not performed; remains outstanding |
+
+Provider integration is configurable but live result quality, entitlement, data terms and current service behavior remain unverified. Test-generated sources are controlled fixtures, not real web evidence. See `PHASE_13_COMPLETION_REPORT.md` and `PHASE_13_ARCHITECTURE_REVIEW.md`.
+
+## Phase 12 final local validation
+
+| Command / check | Actual result |
+|---|---|
+| Backend `.venv/bin/ruff check app tests migrations` | Passed |
+| Backend `.venv/bin/pytest -q` | **130 passed**, including explicit memory persistence/scope, document ingestion/search/citations/deletion, private-mode behavior and all earlier phase regressions |
+| Backend `.venv/bin/alembic upgrade head` | Passed with revision `20261220_0006` at head; migration metadata and restart persistence are covered in isolated tests |
+| Frontend `npm test` | **21 passed** across 8 Vitest files |
+| Frontend `npm run typecheck` | Passed |
+| Frontend `npm run build` | Passed; Memory workspace is a lazy-loaded chunk |
+| `git diff --check` | Passed after final code/documentation edits |
+| Live model/provider/cloud/paid request | Not performed; only fake providers/local parser fixtures were used |
+| Manual browser/device/accessibility review | Not performed; remains outstanding |
+
+Keyword ranking is covered by focused tests, not a representative relevance benchmark. PDF text extraction is not OCR; `.xls` is unsupported. See `PHASE_12_COMPLETION_REPORT.md` and `PHASE_12_ARCHITECTURE_REVIEW.md`.
+
+## Phase 11 final local validation
+
+| Command / check | Actual result |
+|---|---|
+| Backend `.venv/bin/ruff check app migrations tests` | Passed |
+| Backend `.venv/bin/ruff format --check app migrations tests` | Passed |
+| Backend `.venv/bin/python -m pytest -q` | **119 passed**, including 11 Phase 11 repair tests |
+| Frontend `npm test -- --reporter=dot` | **20 passed** across 7 files |
+| Frontend `npm run typecheck` | Passed |
+| Frontend `npm run build` | Passed |
+| Isolated SQLite migration upgrade and `alembic check` | Passed: “No new upgrade operations detected.” No schema change was introduced. |
+| `git diff --check` | Passed after source and documentation edits |
+| Live model/cloud repair validation | Not performed; all provider/sandbox behavior in repair tests is faked, and no paid request occurred |
+
+New backend tests cover error classification and redaction, relevant-file selection, repair patch schema/scope, immutable tests, repeat patch and attempt limits, snapshots and restoration, API approval/project scope, and validation status. The frontend test covers review, snapshot-backed apply, a separate sandbox run and verification reporting. See `PHASE_11_COMPLETION_REPORT.md` for limitations and acceptance mapping.
+
+## Phase 10 final local validation
 
 | Command / check | Actual result |
 |---|---|
 | Backend `.venv/bin/ruff check app tests` | Passed |
 | Backend `.venv/bin/ruff format --check app tests` | Passed |
-| Backend `.venv/bin/python -m pytest` | **100 passed**, including all four demo-template manifests and starter implementations, grouped planning/generation, invalid/unsafe manifest rejection, unselected-file preservation, credential-like output rejection, API preview/apply flow, instruction persistence, stale-base rejection, environment-example placeholders, and startup cleanup regression coverage |
-| Frontend `npm test -- --reporter=dot` | **19 passed** across 7 files, including proposal review and explicit apply UI |
+| Backend `.venv/bin/python -m pytest -q` | **108 passed**, including eight execution tests for safe project synchronization, fixed Python/Node operation plans, fail-closed config, explicit approval, background fake execution/logs/exit status and cleanup |
+| Frontend `npm test -- --reporter=dot` | **19 passed** across 7 files, including remote execution confirmation and completion state |
 | Frontend `npm run typecheck` | Passed |
 | Frontend `npm run build` | Passed; project studio remains a separate lazy-loaded chunk |
-| `git diff --check` | Passed after final code and documentation edits |
-| Live provider request / generated-code execution | Not performed; no code has been run |
+| `git diff --check` | Passed after final code and documentation edits (rerun during phase wrap-up) |
+| Provider account/key/live cloud build/test/preview | Not performed; no account/service activation, credentials, paid session, or preview URL was used |
 
-This closes the automated/local Phase 09 acceptance scope. Fake-provider fixtures cover the four starter families; they do not verify live model behavior or every generated implementation. No paid/live provider request was authorized or performed. Manual browser/device/accessibility QA remains outstanding.
+This closes only the automated/local Phase 10 scope. Fake-provider tests do not verify E2B account behavior, live runtime/package/network behavior, current billing, preview reachability, or provider cleanup. Provider/legal terms remain unreviewed and manual browser/device/accessibility QA remains outstanding. State/logs/artifacts are not durable across JARVIS restart.
+
+## Phase 09 final local validation (previous phase)
+
+Phase 09 evidence is recorded in `PHASE_09_COMPLETION_REPORT.md`: 100 backend tests, Ruff, 19 frontend tests, typecheck/build. No live provider call or generated-code execution occurred. Its documented local acceptance scope was verified complete before Phase 10 began.
 
 ## Phase 08 final validation (prior phase)
 
@@ -142,4 +197,26 @@ Python 3.14.11 acquisition via uv previously failed because the runner did not t
 
 - **04, 06, 07 and 08:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release. Phase 07 live provider/billing and Phase 08 project UI/device/accessibility limitations remain documented.
 - **08–11:** Workspace/ZIP boundaries, snapshots/restore/export; actual isolated builds/tests with bounded logs; never claim unexecuted code works.
-- **10–20:** Sandbox execution/evidence (separately authorized), memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows. Do not begin Phase 10 before explicit approval.
+- **10–13:** Local/fake-provider acceptance is documented for Phases 10–13. Live cloud/search/provider/account/billing tests require separate user authorization; Phase 13 search integration has not been exercised against the real provider.
+- **14 (locally implemented):** Fake providers/tracks cover voice capability gating, transcript review, explicit browser-managed opt-in, playback interruption, and microphone cleanup. Real target-browser/device permissions, recognition, audio playback and accessibility checks remain outstanding; see the Phase 14 report.
+- **15–20:** Later phases cover media/document artifact validity, desktop authorization, scheduling idempotence, MCP policy, sandbox cleanup, backup restore and end-to-end workflows. Phase 15 has been authorized and completed; stop before Phase 16 pending explicit approval.
+
+
+## Phase 15 final local validation
+
+| Command / check | Actual result |
+|---|---|
+| Backend `.venv/bin/pytest -q` | **148 passed**, including 8 Phase 15 renderer/API/provider-gate tests |
+| Backend Ruff check | Passed |
+| Backend Ruff format check | Passed; 63 files already formatted |
+| Alembic migration `20261220_0007` | Isolated upgrade, downgrade to `20261220_0006`, re-upgrade, and Alembic check passed |
+| `uv lock --project backend --check` | Passed; resolved 66 packages |
+| Backend `pip check` | Passed; no broken requirements |
+| Frontend `npm test -- --run` | **32 passed** across 11 files |
+| Frontend `npm run typecheck` | Passed |
+| Frontend `npm run build` | Passed; Creative Studio is a lazy-loaded chunk |
+| `git diff --check` | Passed after final code and documentation edits |
+| Live image provider/account/billing request | Not performed; image adapter is tested only via configuration/consent and fake provider failure |
+| Manual browser/device/accessibility/office suite review | Not performed; remains outstanding |
+
+Tests confirm parseable Office OOXML containers and data/formatting, PDF text content, safe formula-like strings, valid local SVG/PNG assets, image paid-operation gating and provider-failure behavior, and artifact API download/integrity/delete lifecycle. These tests do not establish compatibility in a target office application or real provider behavior.

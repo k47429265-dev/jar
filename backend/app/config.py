@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     allowed_origins: list[str] = Field(default_factory=lambda: list(_DEFAULT_ORIGINS))
     data_dir: Path = Field(default_factory=default_data_dir)
     openai_api_key: SecretStr | None = Field(default=None, validation_alias="OPENAI_API_KEY")
+    tavily_api_key: SecretStr | None = None
     openai_model: str = "gpt-6-luna"
     openai_models: list[str] = Field(default_factory=lambda: ["gpt-6-luna", "gpt-6.1-terra"])
     gemini_api_key: SecretStr | None = Field(default=None, validation_alias="GEMINI_API_KEY")
@@ -85,6 +86,15 @@ class Settings(BaseSettings):
     tool_approval_ttl_seconds: int = Field(default=300, ge=30, le=1800)
     project_max_file_bytes: int = Field(default=262_144, ge=1_024, le=10_485_760)
     project_max_archive_bytes: int = Field(default=25_000_000, ge=10_240, le=100_000_000)
+    sandbox_enabled: bool = Field(default=False)
+    sandbox_provider: Literal["e2b"] | None = None
+    e2b_api_key: SecretStr | None = Field(default=None, validation_alias="E2B_API_KEY")
+    sandbox_preview_enabled: bool = Field(default=False)
+    sandbox_max_run_usd: float = Field(default=0.0, ge=0.0, le=10.0)
+    image_generation_enabled: bool = Field(default=False)
+    image_model: Literal["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"] = "gpt-image-2.6-flare"
+    creative_max_artifact_bytes: int = Field(default=20_000_000, ge=100_000, le=50_000_000)
+    debug_max_attempts: int = Field(default=3, ge=1, le=5)
 
     @property
     def database_path(self) -> Path:

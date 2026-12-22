@@ -7,7 +7,7 @@
 
 Retain the specification's API-first, local-first modular monolith. Proposed baseline: Python 3.14.x + `uv` + FastAPI/Pydantic v2 + SQLAlchemy/Alembic + SQLite; React/TypeScript/Vite + Tailwind CSS; one server-side OpenAI adapter using the Responses API with `gpt-6-luna` as the initial economical model; custom bounded orchestration and internal policy-enforced tools. Defer sandbox purchase/selection to Phase 10; E2B is the leading candidate based on current isolation and cost documentation, not a selected or enabled service.
 
-This establishes a research-supported proposal, not proof of account eligibility or successful live API calls. Phase 01 must resolve and lock dependencies and verify clean setup; Phase 03 must do authorized provider integration tests. Phase 10 must recheck sandbox terms, security, network restrictions, data retention and pricing before any account setup.
+This establishes a research-supported initial proposal, not proof of account eligibility or successful live API calls. Phase 01 resolved/locked the baseline and Phase 03 added a tested fake-provider boundary. The original Phase 10 provider proposal below was superseded by the Phase 10 research addendum: an E2B adapter is implemented, but terms, account eligibility, retention, regional availability and live pricing must still be verified before any account setup or project upload.
 
 ## Specification and repository review
 
@@ -170,3 +170,65 @@ Fresh official documentation checked before integration:
 ### Verification boundary
 
 No `OPENAI_API_KEY` was configured. No API account, billing, key, live request, invalid live key, quota, entitlement, region or network behavior was tested. Fake-provider tests validate local contracts and persistence but are not a real-provider integration test. Do not claim otherwise or make a live/paid call without explicit user authorization.
+
+## Phase 10 sandbox research addendum — 2026-12-20
+
+Phase 10 rechecked official E2B Python SDK/package and current sandbox, filesystem, command, network, preview-security and pricing pages, and reviewed Daytona's official sandbox overview. E2B package metadata reported SDK `2.68.0`, `Requires-Python >=3.11`; this exact version is pinned in `backend/pyproject.toml`, and transitive dependency versions are resolved in `backend/uv.lock`.
+
+### Selected integration baseline
+
+E2B is selected as the initial adapter only, behind the provider-neutral protocol and disabled unless configured. Official docs show create/kill and a provider timeout, per-file and multi-file uploads, synchronous command results and callback-captured output, public per-port URLs, outbound network allow/deny rules, and private/public traffic controls. Pricing documentation snapshot showed the base template at 2 vCPU/512 MiB and compute billed per second: 2 vCPU rate $0.000028/s plus 0.5 GiB memory rate $0.00000225/s. The implementation's 600-second compute estimate is therefore approximately $0.01815 for that documented default profile. This is only a snapshot calculation, not a live quote, guaranteed maximum, plan subscription/credit calculation, or account billing verification.
+
+The SDK/public-access page documents that public preview URLs can be reached by anyone who knows them, and `network.allow_public_traffic=false` can require a traffic token. The implementation explicitly disables public traffic for build/test and only opts into public traffic when the operator enables previews; the UI warns that preview content is public until expiry. The SDK's provider API key is backend-only, and no environment variables are forwarded to sandboxes.
+
+Network filtering allows the package registries needed by Python/npm installation while denying other outbound hosts. E2B's docs warn that DNS server allowances and shared CDN/object endpoints can make a domain allowlist less strict than it appears. Treat package-host egress as a residual exfiltration/control risk, not a perfect network perimeter. The sandbox receives only a filtered managed-project export, not other local directories or JARVIS process secrets.
+
+Daytona's current docs also show isolated Linux container sandboxes and optional Linux/Windows VM sandboxes. It remains a viable replacement/provider alternative. This was a focused integration comparison, not a full security, contract, DPA, retention or pricing audit of either vendor.
+
+### Explicitly unverified
+
+No E2B account, API key, billing plan, live sandbox, real package install/build/test, cloud preview, public URL, provider cleanup call, or payment was used. E2B legal terms, DPA/subprocessors, retention, regional availability, service entitlements, current plan-specific compute quote and invoice controls remain unreviewed. These items require user authorization and review before any project source is sent.
+
+References: https://github.com/e2b-dev/E2B/blob/main/packages/python-sdk/README.md · https://pypi.org/project/e2b/ · https://docs.e2b.dev/sandbox · https://docs.e2b.dev/filesystem/upload · https://docs.e2b.dev/commands · https://docs.e2b.dev/network/internet-access · https://docs.e2b.dev/network/public-url · https://docs.e2b.dev/network/restrict-public-access · https://e2b.dev/pricing · https://www.daytona.io/docs/en/sandboxes/.
+
+## Phase 11 implementation note — 2026-12-20
+
+Phase 11 deliberately selected no new external service, framework, test runner, or production dependency. The implementation reuses the already-reviewed provider registry for metered structured generation and the existing Phase 10 isolated sandbox contract for separately approved validation. This session did not make live requests or recheck third-party model/provider pricing because only local/fake-provider validation was authorized and required; official Phase 10 provider limitations remain unchanged. The master Phase 11 objective/acceptance criteria were read from the repository's master specification. See `PHASE_11_ARCHITECTURE_REVIEW.md` and `PHASE_11_COMPLETION_REPORT.md`.
+
+## Phase 12 document parser/dependency decision — 2026-12-20
+
+The Phase 12 implementation adds only `pypdf==6.9.2` for PDF text extraction; it is pinned and locked. TXT/Markdown/CSV use UTF-8 decoding, while DOCX/XLSX use standard-library ZIP/XML parsing, so separate office libraries were not justified. Upload is capped at 10 MiB and extracted text at five million characters; chunks preserve available line/page/paragraph/sheet-row locations. The original file bytes are not retained. PDF support is text-layer extraction only (no OCR), and `.xls` is not supported. Basic keyword-overlap retrieval is implemented and tested; FTS5/vector/embedding infrastructure was not added before representative relevance evaluation. See ADR-0020 and Phase 12 report.
+
+## Phase 13 web research provider review — 2026-12-20
+
+Reviewed current official provider endpoint and pricing/access documentation before selecting the first web-search adapter:
+
+- **Tavily:** official Search endpoint documents POST `https://api.tavily.com/search`, bearer API key, basic/advanced search depths, result metadata and optional raw extracted page content. Its pricing page lists 1,000 free credits/month without a credit card; basic search is 1 credit/request, advanced 2 credits/request, with pay-as-you-go listed at $0.008/credit. These are published docs snapshots, not account-specific terms or charges. [Search API](https://docs.tavily.com/documentation/api-reference/endpoint/search) · [Extract API](https://docs.tavily.com/documentation/api-reference/endpoint/extract) · [Credits and pricing](https://docs.tavily.com/documentation/api-credits)
+- **Brave Search:** official REST Web Search API uses `https://api.search.brave.com/res/v1/web/search`; `q` is required and `count` supports up to 20 results. Brave's getting-started page says even the free plan requires subscribing to obtain an API key. [Getting started](https://api.search.brave.com/app/documentation/web-search/get-started) · [Query parameters](https://api.search.brave.com/app/documentation/web-search/query)
+- **Google Custom Search JSON API:** Google's current official page says the API is unavailable to new customers and will be discontinued on 2027-01-01; not suitable for a new integration as of this review. [Official overview](https://developers.google.com/custom-search/v1/overview)
+
+Tavily is selected for a single provider adapter because its search response can include result text and extracted page content, enabling evidence display without an independent crawler/browser. Implementation uses basic search only, caps results, does not follow redirects, and never fetches result URLs itself. No account was created, subscription enabled, key configured, or actual search sent. Live terms, entitlement, response shape and pricing remain unverified and must be checked before use.
+
+Phase 13 adds `httpx==0.29.0` as a direct runtime pin for its specified HTTP adapter. This package version already existed in the lock due to other dependencies; project/lock metadata was parsed and cross-checked, but `uv lock --check` could not run because `uv` is absent from this runner. `.venv/bin/uv lock --check` passed after the direct pin was declared. Controlled `httpx.MockTransport` tests validate request construction and error handling, not a live Tavily integration. See ADR-0021, `PHASE_13_COMPLETION_REPORT.md`, and `PHASE_13_ARCHITECTURE_REVIEW.md`.
+
+## Phase 14 voice API review — 2026-12-20
+
+Reviewed official current speech provider docs and MDN Web Speech API guidance before selecting the Phase 14 browser-native baseline:
+
+- OpenAI's [speech-to-text guide](https://platform.openai.com/docs/guides/speech-to-text) documents file transcription and Realtime live transcription, and lists `whisper-1`, `gpt-4o-transcribe`, and `gpt-4o-mini-transcribe` plus selected transcription features as deprecated for shutdown on **2027-02-26**.
+- OpenAI's [text-to-speech guide](https://platform.openai.com/docs/guides/text-to-speech) describes `/v1/audio/speech`, but lists `tts-1`, `tts-1-hd`, and `gpt-4o-mini-tts` for shutdown on **2027-01-06** and recommends Realtime for new integrations. No new feature was tied to these near-term deprecated models/endpoints. This research is a documentation snapshot and must be rechecked before any future provider implementation.
+- MDN [SpeechRecognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) documents limited availability and notes that browser-managed implementations may use server-side recognition. MDN's [Web Speech usage guide](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API) describes browser speech recognition and synthesis, whose support and privacy behavior vary by implementation.
+- MDN [SpeechRecognition.start()](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/start) documents an optional live `MediaStreamTrack` argument. Support is limited; this is not assumed universal. MDN also documents local processing/language-pack APIs, but these too are not universal.
+
+**Decision:** Use browser provider interfaces with no new dependency/account/paid service. Require confirmed local availability by default; make browser-managed recognition a separate explicit opt-in because audio may be sent to a browser/provider service. Provide a usable, visible unsupported-browser fallback to text chat. Use built-in browser synthesis for playback. Defer third-party Realtime/STT/TTS provider selection until fresh privacy, terms, model lifecycle, language, pricing and consent review and explicit user authorization. No live microphone, provider call, key, account, billing or external audio operation was used.
+
+
+## Phase 15 creative API and renderer review — 2026-12-20
+
+The following official OpenAI references were reviewed before implementing the optional image adapter: [Image generation guide](https://developers.openai.com/api/docs/guides/image-generation), [Images generate API](https://developers.openai.com/api/reference/resources/images/methods/generate), [Images edit API](https://developers.openai.com/api/reference/resources/images/methods/edit), and [pricing](https://developers.openai.com/api/docs/pricing). The guide describes direct generation/editing and image workflows; generation returns base64 image data. Image API charges are separate from ChatGPT subscriptions, and pricing depends on image operation/settings. This review did not configure an account/key or send an image call. Current terms, model availability, data retention and exact account pricing must be rechecked before any real use.
+
+Local rendering dependencies selected for this phase are `python-docx` for OOXML Word files, `python-pptx` for structured slides, `openpyxl` for workbooks, ReportLab 5.1.3 (the latest release available on 2026-12-20) for directly generated PDFs, and Pillow for local PNG posters and raster validation. `hyperframe` is constrained to 6.2.0 because its next release was published the following day. Their exact pins and transitive lock are in `backend/pyproject.toml` and `backend/uv.lock`; no separate queue, charting, vector, or image-composition framework was introduced.
+
+Video was not selected because the phase requires cost estimation before a video generation task and no reliable provider-specific estimate/confirmation flow was implemented. Generated audio was not added: Phase 14 official speech API review (above) records near-term lifecycle changes to the then-documented TTS endpoints/models, and adding a soon-to-be-retired paid endpoint would be unjustified. Recheck current OpenAI audio documentation before proposing a supported generated-audio route. Browser speech synthesis stays client-side in Phase 14.
+
+No live provider, office-app, account, subscription, billing, or browser QA was part of this source review.

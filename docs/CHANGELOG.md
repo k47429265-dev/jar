@@ -1,3 +1,18 @@
+## 2026-12-20 — Phase 11 automatic debugging and validation (local acceptance complete)
+
+- Added deterministic failure classification, credential-like line scrubbing, related source/test selection, strict structured source-only repair proposals, and persistent bounded repair attempt/history metadata.
+- Added explicit digest/base-checked patch apply with a pre-repair recovery snapshot; tests are immutable to repair patches. Added repeat-patch and unchanged-failure detection, configurable 1–5 attempt limit, and post-apply build/test validation tracking.
+- Added Project Studio diagnostics/patch review, separate apply and remote execution approvals, snapshot recovery, unresolved failure and validation status.
+- Added 11 backend tests; full backend validation: **119 passed**, Ruff and format checks passed. Frontend: **20 passed**, typecheck and production build passed. No new dependency/migration; no live model or sandbox operation.
+- See `PHASE_11_COMPLETION_REPORT.md` and `PHASE_11_ARCHITECTURE_REVIEW.md`. Wait for explicit approval before Phase 12.
+
+## 2026-12-20 — Phase 10 cloud sandbox and software execution (local acceptance complete)
+
+- Verified Phase 09 local completion before implementing the authorized next phase.
+- Added E2B Python SDK adapter behind provider-neutral interfaces, exact `e2b==2.68.0` pin and regenerated uv lock. Disabled by default; requires backend-only key, explicit enablement and a configured per-run estimate threshold. No account/service activation or live operation occurred.
+- Added project-only file synchronization, fixed bounded Python/Node build/test/preview plans, explicit execution approval UI/API, status/log/cancel/artifact endpoints, cost estimate, public-preview opt-in, cleanup and expiry.
+- Backend **108 tests passed** with Ruff/format; frontend **19 tests passed**, typecheck and production build passed. No live cloud acceptance was performed; provider terms/billing/real sandbox behavior remain unverified. See the Phase 10 completion report and architecture review. Wait for explicit approval before Phase 11.
+
 # Changelog
 
 ## 2026-12-20 — Phase 09 AI software development (local acceptance complete)
@@ -71,3 +86,27 @@ All notable repository changes are recorded here.
 - Added fake-provider/API and frontend chat tests. Final Phase 03 regression checks recorded 32 backend and 8 frontend tests passing, plus Ruff, TypeScript, production build, migration lifecycle and isolated backup CLI. Exact commands/results are in `PHASE_03_COMPLETION_REPORT.md` and `TESTING.md`.
 - No API key/account/live model request/billing/paid operation was used; live provider behavior remains unverified.
 - Stop before Phase 04; it is not part of this work and requires separate approval.
+
+## 2026-12-20 — Phase 12 Memory and Knowledge Base
+
+- Added explicit categorized user/project memories with create/search/update/delete management and a conservative explicit “remember” chat command; ordinary chat is not learned.
+- Added local chunk indexing for TXT/Markdown/CSV/PDF/DOCX/XLSX, keyword search, metadata source locations/citations, document deletion, reindex-by-reupload, and bounded extractive conversation summaries.
+- Added private-turn chat mode, memory/document management UI, Alembic revision `20261220_0006`, and pinned/locked `pypdf==6.9.2`. No semantic/vector dependency was added.
+- Local validation: backend **130 tests**, Ruff, migration upgrade; frontend **21 tests**, TypeScript and production build; `git diff --check`. No live provider/cloud/paid operation. Manual browser/accessibility QA and live citation quality remain unverified.
+- Stop before Phase 13 pending explicit user approval.
+
+## 2026-12-20 — Phase 13 Web Research and Citations
+
+- Added a provider-neutral search contract and optional Tavily Search API adapter with backend-only `JARVIS_TAVILY_API_KEY`, basic search, bounded results, public HTTPS source validation, deduplication, and primary-source ranking.
+- Added source dates/retrieval metadata, numbered evidence citations, visible provider failures, generic staleness disclosure, and downloadable Markdown evidence reports. The app does not fetch arbitrary source URLs, synthesize an LLM answer, or persist research results.
+- Added a lazy-loaded Research workspace, provider status, citation display, and report download. Added direct `httpx==0.29.0` pin; no migration required.
+- Local validation: backend **140 tests**, Ruff, Alembic upgrade/check, pip check, and uv lock check; frontend **23 tests**, typecheck, and build; `git diff --check`. No live provider request/account/key/billing operation. Manual browser/accessibility QA remains unverified.
+- Stop before Phase 14 pending explicit user approval.
+
+## 2026-12-20 — Phase 15 Documents and Creative Studio
+
+- Added local Markdown/DOCX/PPTX/XLSX/PDF/chart/diagram/poster generation, persisted async job/artifact registry, private file storage, integrity-checked download/delete APIs, and a lazy-loaded Creative Studio gallery.
+- Added optional OpenAI image generation/edit behind default-off backend configuration and explicit per-task consent; provider failures never create fake downloadable files. Video is deferred until estimated-cost authorization is available; generated audio is deferred pending supported API lifecycle review.
+- Added Alembic `20261220_0007` and pinned python-docx, python-pptx, openpyxl, ReportLab and Pillow.
+- Validation: backend 148 tests, Ruff/format, migration exercised in isolated DB tests, lock check and pip check; frontend 32 tests, typecheck and production build; `git diff --check`. No live media/provider/billing call; browser/accessibility/office-suite QA remains outstanding.
+- See Phase 15 completion and architecture review.

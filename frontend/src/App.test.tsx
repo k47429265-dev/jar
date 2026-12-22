@@ -100,7 +100,7 @@ describe("App", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     expect(container.querySelector(".app-frame")?.classList.contains("app-frame--collapsed")).toBe(true);
-    expect(container.querySelector(".primary-navigation")?.querySelectorAll("button")).toHaveLength(5);
+    expect(container.querySelector(".primary-navigation")?.querySelectorAll("button")).toHaveLength(8);
   });
 
   it("loads the project workspace only after Projects navigation", async () => {
@@ -142,4 +142,28 @@ describe("App", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toContain("Not connected"));
     expect(screen.getByRole("button", { name: "Retry connection" })).toBeTruthy();
   });
+
+  it("loads the Creative Studio on demand and shows paid image generation disabled by default", async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/v1/health") return Promise.resolve(jsonResponse({ status: "ok" }));
+      if (url.startsWith("/api/v1/conversations")) return Promise.resolve(jsonResponse(emptyConversations));
+      if (url === "/api/v1/settings") return Promise.resolve(jsonResponse(defaultSettings));
+      if (url === "/api/v1/usage/dashboard") return Promise.resolve(jsonResponse(emptyUsage));
+      if (url === "/api/v1/usage/models") return Promise.resolve(jsonResponse({ items: [] }));
+      if (url === "/api/v1/chat/configuration") return Promise.resolve(jsonResponse({ configured: false, provider: "multiple", models: [], default_model_id: "auto", budget_configured: false, fallback_enabled: false }));
+      if (url === "/api/v1/creative/status") return Promise.resolve(jsonResponse({ image_generation_enabled: false, image_provider_configured: false, image_model: "gpt-image-2.6-flare", image_cost_disclosure: "Charges vary by token usage.", video_generation_enabled: false }));
+      if (url === "/api/v1/creative/jobs?limit=50" || url === "/api/v1/artifacts?limit=100") return Promise.resolve(jsonResponse({ items: [] }));
+      return Promise.resolve(jsonResponse({ items: [] }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Creative Studio" }));
+    expect(await screen.findByRole("heading", { name: "Creative Studio" })).toBeTruthy();
+    expect(await screen.findByText(/AI image generation is disabled or not configured/)).toBeTruthy();
+    expect(screen.getByText(/Video generation is intentionally unavailable/)).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/creative/status", expect.any(Object));
+  });
+
 });

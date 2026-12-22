@@ -16,6 +16,7 @@ describe("ProjectWorkspace", () => {
       if (url.pathname === "/api/v1/projects") return jsonResponse({ items: [project] });
       if (url.pathname.endsWith("/tree")) return jsonResponse({ project, entries: [{ name: "source", path: "source", type: "directory", children: [{ name: "app.py", path: "source/app.py", type: "file", size_bytes: 8 }] }] });
       if (url.pathname.endsWith("/snapshots")) return jsonResponse({ items: [] });
+      if (url.pathname.endsWith("/debug/history")) return jsonResponse({ items: [], max_attempts: 3 });
       if (url.pathname.endsWith("/files") && (init?.method ?? "GET") === "GET") return jsonResponse({ path: "source/app.py", content: "print(1)\n", size_bytes: 9 });
       if (url.pathname.endsWith("/files") && init?.method === "PUT") return jsonResponse({ path: "source/app.py", size_bytes: 9 });
       return jsonResponse({ detail: { message: "unexpected request" } }, 404);

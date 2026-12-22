@@ -18,9 +18,16 @@ from app.chat import ProviderFailure
 from app.chat_api import router as chat_router
 from app.config import Settings
 from app.costs import ensure_cost_catalog
+from app.creative import CreativeError, CreativeStudioService, OpenAIImageProvider
+from app.creative_api import router as creative_router
 from app.database import Database
 from app.logging_config import configure_logging
+from app.memory import KnowledgeInputError
+from app.memory_api import router as memory_router
 from app.project_api import router as project_router
+from app.project_execution import ExecutionService
+from app.project_execution_api import router as project_execution_router
+from app.research_api import router as research_router
 from app.schemas import HealthResponse
 from app.services import (
     ConversationNotFoundError,
@@ -46,6 +53,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         raise RuntimeError("The local database could not be configured.") from None
 
     agent_runtime = AgentRuntime(app_database, app_settings)
+    image_provider = (
+        OpenAIImageProvider(app_settings.openai_api_key.get_secret_value())
+        if app_settings.image_generation_enabled and app_settings.openai_api_key
+        else None
+    )
+    creative_studio_service = CreativeStudioService(app_database, app_settings, image_provider)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -59,13 +72,17 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 logger.error("database initialization failed (%s)", type(exc).__name__)
                 raise RuntimeError("The local database could not be initialized.") from None
             await agent_runtime.recover()
+            await creative_studio_service.recover()
             yield
         finally:
             try:
                 if database_initialized:
                     await agent_runtime.shutdown()
             finally:
-                app_database.dispose()
+                try:
+                    await creative_studio_service.shutdown()
+                finally:
+                    app_database.dispose()
 
     application = FastAPI(
         title="JARVIS Local API",
@@ -75,6 +92,8 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     application.state.database = app_database
     application.state.settings = app_settings
     application.state.agent_runtime = agent_runtime
+    application.state.project_execution_service = ExecutionService(app_settings)
+    application.state.creative_studio_service = creative_studio_service
     application.add_middleware(
         CORSMiddleware,
         allow_origins=app_settings.allowed_origins,
@@ -96,6 +115,22 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     application.include_router(task_router)
     application.include_router(usage_router)
     application.include_router(project_router)
+    application.include_router(project_execution_router)
+    application.include_router(memory_router)
+    application.include_router(research_router)
+    application.include_router(creative_router)
+
+    @application.exception_handler(CreativeError)
+    async def creative_error(_: Request, exc: CreativeError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code, content={"code": exc.code, "message": exc.message}
+        )
+
+    @application.exception_handler(KnowledgeInputError)
+    async def knowledge_input_error(_: Request, exc: KnowledgeInputError) -> JSONResponse:
+        return JSONResponse(
+            status_code=422, content={"code": "knowledge_input_invalid", "message": str(exc)}
+        )
 
     @application.exception_handler(ProviderFailure)
     async def provider_failure(_: Request, exc: ProviderFailure) -> JSONResponse:

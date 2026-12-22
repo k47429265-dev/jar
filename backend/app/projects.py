@@ -9,6 +9,7 @@ import re
 import shutil
 import stat
 import tempfile
+import threading
 import zipfile
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -20,6 +21,9 @@ from app.schemas import contains_credential_like_value
 
 _PROJECT_DIRS = ("source", "tests", "documentation", "snapshots", "artifacts")
 _CONTENT_DIRS = ("source", "tests", "documentation")
+_DEBUG_HISTORY_FILE = "debug_history.json"
+_DEBUG_HISTORY_MAX_BYTES = 256_000
+_DEBUG_HISTORY_LOCK = threading.Lock()
 _ALLOWED_SUFFIXES = frozenset(
     {
         ".txt",
@@ -724,6 +728,311 @@ class ProjectService:
         for path_name, data in restored_files:
             self.write_file(project_id, path_name, data.decode("utf-8"))
         return {"restored_snapshot_id": snapshot_id, "rollback_snapshot_id": before["id"]}
+
+    def _read_debug_history(self, directory: Path) -> list[dict[str, Any]]:
+        path = directory / _DEBUG_HISTORY_FILE
+        if not path.exists():
+            return []
+        if path.is_symlink():
+            raise ProjectError(
+                "debug_history_unavailable", "Repair history could not be read.", 500
+            )
+        try:
+            data = _read_bounded(path, _DEBUG_HISTORY_MAX_BYTES)
+            if len(data) > _DEBUG_HISTORY_MAX_BYTES:
+                raise ValueError
+            entries = json.loads(data.decode("utf-8"))
+            if not isinstance(entries, list) or len(entries) > 256:
+                raise ValueError
+            allowed_statuses = {
+                "generating",
+                "generation_failed",
+                "repeated_patch",
+                "proposed",
+                "applied",
+                "validated",
+                "validation_failed",
+            }
+            for entry in entries:
+                if (
+                    not isinstance(entry, dict)
+                    or not isinstance(entry.get("attempt_id"), str)
+                    or not isinstance(entry.get("execution_id"), str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", str(entry.get("signature", "")))
+                    or entry.get("operation") not in {"build", "test"}
+                    or entry.get("runtime") not in {"python", "node"}
+                    or entry.get("status") not in allowed_statuses
+                    or not isinstance(entry.get("attempt_number"), int)
+                    or not 1 <= entry["attempt_number"] <= 5
+                    or not isinstance(entry.get("created_at"), str)
+                    or not isinstance(entry.get("files"), list)
+                    or any(
+                        not isinstance(item, str) or not item.startswith("source/")
+                        for item in entry["files"]
+                    )
+                    or not isinstance(entry.get("expected_checks"), list)
+                    or any(item not in {"build", "test"} for item in entry["expected_checks"])
+                    or not isinstance(entry.get("validation_runs"), dict)
+                    or not isinstance(entry.get("unchanged_failure"), bool)
+                ):
+                    raise ValueError
+                for operation, result in entry["validation_runs"].items():
+                    if (
+                        operation not in {"build", "test"}
+                        or not isinstance(result, dict)
+                        or not isinstance(result.get("execution_id"), str)
+                        or result.get("result") not in {"passed", "failed"}
+                        or not isinstance(result.get("recorded_at"), str)
+                        or result.get("signature") is not None
+                        and not re.fullmatch(r"[a-f0-9]{64}", str(result["signature"]))
+                    ):
+                        raise ValueError
+            return entries
+        except (OSError, ValueError, TypeError, UnicodeDecodeError, json.JSONDecodeError):
+            raise ProjectError(
+                "debug_history_unavailable", "Repair history could not be read.", 500
+            ) from None
+
+    def _save_debug_history(self, directory: Path, entries: list[dict[str, Any]]) -> None:
+        if len(entries) > 256:
+            raise ProjectError(
+                "debug_history_full", "Repair history reached its 256-attempt limit.", 507
+            )
+        data = (json.dumps(entries, ensure_ascii=False, separators=(",", ":")) + "\n").encode()
+        if len(data) > _DEBUG_HISTORY_MAX_BYTES:
+            raise ProjectError(
+                "debug_history_full", "Repair history reached its storage limit.", 507
+            )
+        descriptor, temp_name = tempfile.mkstemp(prefix=".debug-history-", dir=directory)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.chmod(temp_name, 0o600)
+            except OSError:
+                pass
+            os.replace(temp_name, directory / _DEBUG_HISTORY_FILE)
+        finally:
+            if os.path.exists(temp_name):
+                os.unlink(temp_name)
+
+    def debug_history(self, project_id: str) -> list[dict[str, Any]]:
+        directory = self._directory(project_id)
+        with _DEBUG_HISTORY_LOCK:
+            return self._read_debug_history(directory)
+
+    def begin_debug_attempt(
+        self,
+        project_id: str,
+        *,
+        attempt_id: str,
+        execution_id: str,
+        signature: str,
+        category: str,
+        operation: str,
+        runtime: str,
+        expected_checks: list[str],
+        max_attempts: int,
+    ) -> dict[str, Any]:
+        """Reserve a bounded repair attempt before making a metered model call."""
+        directory = self._directory(project_id)
+        with _DEBUG_HISTORY_LOCK:
+            entries = self._read_debug_history(directory)
+            previous = [entry for entry in entries if entry.get("signature") == signature]
+            if len(previous) >= max_attempts:
+                raise ProjectError(
+                    "debug_attempt_limit",
+                    (
+                        f"The configured repair limit of {max_attempts} attempts "
+                        "for this failure was reached."
+                    ),
+                    429,
+                )
+            if any(entry.get("execution_id") == execution_id for entry in entries):
+                raise ProjectError(
+                    "debug_execution_reused",
+                    "This failed execution has already been used for a repair attempt.",
+                    409,
+                )
+            attempt = {
+                "attempt_id": attempt_id,
+                "execution_id": execution_id,
+                "signature": signature,
+                "category": category,
+                "operation": operation,
+                "runtime": runtime,
+                "attempt_number": len(previous) + 1,
+                "status": "generating",
+                "created_at": _utc_now(),
+                "patch_digest": None,
+                "files": [],
+                "snapshot_id": None,
+                "expected_checks": expected_checks,
+                "validation_runs": {},
+                "unchanged_failure": False,
+            }
+            entries.append(attempt)
+            self._save_debug_history(directory, entries)
+            return dict(attempt)
+
+    def register_debug_proposal(
+        self,
+        project_id: str,
+        *,
+        attempt_id: str,
+        patch_digest: str,
+        paths: list[str],
+    ) -> dict[str, Any]:
+        directory = self._directory(project_id)
+        with _DEBUG_HISTORY_LOCK:
+            entries = self._read_debug_history(directory)
+            attempt = next((item for item in entries if item.get("attempt_id") == attempt_id), None)
+            if attempt is None or attempt.get("status") != "generating":
+                raise ProjectError(
+                    "debug_attempt_not_found", "The repair attempt was not found.", 404
+                )
+            repeated = any(
+                item.get("signature") == attempt.get("signature")
+                and item.get("patch_digest") == patch_digest
+                and item.get("status") in {"proposed", "applied", "validated", "validation_failed"}
+                for item in entries
+                if item.get("attempt_id") != attempt_id
+            )
+            attempt["patch_digest"] = patch_digest
+            attempt["files"] = paths
+            attempt["status"] = "repeated_patch" if repeated else "proposed"
+            self._save_debug_history(directory, entries)
+            if repeated:
+                raise ProjectError(
+                    "repeated_repair",
+                    (
+                        "This failure already has an identical repair proposal. "
+                        "Review the previous attempt instead of repeating it."
+                    ),
+                    409,
+                )
+            return dict(attempt)
+
+    def fail_debug_generation(self, project_id: str, attempt_id: str) -> None:
+        directory = self._directory(project_id)
+        with _DEBUG_HISTORY_LOCK:
+            entries = self._read_debug_history(directory)
+            attempt = next((item for item in entries if item.get("attempt_id") == attempt_id), None)
+            if attempt is not None and attempt.get("status") == "generating":
+                attempt["status"] = "generation_failed"
+                self._save_debug_history(directory, entries)
+
+    def apply_debug_repair(
+        self,
+        project_id: str,
+        *,
+        attempt_id: str,
+        changes: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """Snapshot and apply only the exact source paths in a reserved repair proposal."""
+        directory = self._directory(project_id)
+        with _DEBUG_HISTORY_LOCK:
+            entries = self._read_debug_history(directory)
+            attempt = next((item for item in entries if item.get("attempt_id") == attempt_id), None)
+            if attempt is None or attempt.get("status") != "proposed":
+                raise ProjectError(
+                    "debug_attempt_not_active",
+                    "This repair proposal is not available to apply.",
+                    409,
+                )
+            permitted = set(attempt.get("files", []))
+            if (
+                not changes
+                or any(
+                    not isinstance(change.get("path"), str)
+                    or not change["path"].startswith("source/")
+                    or change["path"] not in permitted
+                    for change in changes
+                )
+                or len({change.get("path") for change in changes}) != len(changes)
+            ):
+                raise ProjectError(
+                    "repair_scope_violation", "Only the proposed source files may be changed.", 403
+                )
+            patch_material = json.dumps(
+                sorted((change["path"], change["content"]) for change in changes),
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+            patch_digest = hashlib.sha256(patch_material.encode("utf-8")).hexdigest()
+            if patch_digest != attempt.get("patch_digest"):
+                raise ProjectError(
+                    "repair_proposal_mismatch",
+                    "The repair content differs from the reviewed proposal.",
+                    409,
+                )
+            snapshot = self.create_snapshot(
+                project_id, f"Before automatic repair {attempt['attempt_number']}"
+            )
+            applied = self.apply_generated_files(project_id, changes)
+            attempt["status"] = "applied"
+            attempt["snapshot_id"] = snapshot["id"]
+            attempt["applied_at"] = _utc_now()
+            self._save_debug_history(directory, entries)
+            return {
+                "items": applied,
+                "snapshot_id": snapshot["id"],
+                "attempt": dict(attempt),
+                "execution_status": "not_executed",
+                "verification_status": "not_verified",
+            }
+
+    def record_debug_validation(
+        self,
+        project_id: str,
+        *,
+        attempt_id: str,
+        operation: str,
+        execution_id: str,
+        passed: bool,
+        signature: str | None,
+    ) -> dict[str, Any]:
+        directory = self._directory(project_id)
+        with _DEBUG_HISTORY_LOCK:
+            entries = self._read_debug_history(directory)
+            attempt = next((item for item in entries if item.get("attempt_id") == attempt_id), None)
+            if attempt is None or attempt.get("status") not in {
+                "applied",
+                "validated",
+                "validation_failed",
+            }:
+                raise ProjectError(
+                    "debug_attempt_not_active", "No applied repair is awaiting validation.", 409
+                )
+            if operation not in attempt.get("expected_checks", []):
+                raise ProjectError(
+                    "unexpected_validation",
+                    "This operation is not a required repair validation check.",
+                    422,
+                )
+            runs = attempt.setdefault("validation_runs", {})
+            runs[operation] = {
+                "execution_id": execution_id,
+                "result": "passed" if passed else "failed",
+                "signature": signature,
+                "recorded_at": _utc_now(),
+            }
+            attempt["unchanged_failure"] = bool(
+                not passed and signature == attempt.get("signature")
+            )
+            required = set(attempt.get("expected_checks", []))
+            complete = required.issubset(runs) and all(
+                runs[name]["result"] == "passed" for name in required
+            )
+            any_failure = any(runs[name]["result"] == "failed" for name in required if name in runs)
+            attempt["status"] = (
+                "validated" if complete else "validation_failed" if any_failure else "applied"
+            )
+            attempt["validated_at"] = _utc_now()
+            self._save_debug_history(directory, entries)
+            return {**attempt, "all_checks_passed": complete}
 
     def export_zip(self, project_id: str) -> bytes:
         directory = self._directory(project_id)

@@ -1,10 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Activity, Command, FolderKanban, Gauge, MessageSquareText, PanelLeftClose, PanelLeftOpen, Settings, Sparkles } from "lucide-react";
+import { Activity, BookOpen, Command, FolderKanban, Gauge, MessageSquareText, PanelLeftClose, PanelLeftOpen, Search, Settings, Sparkles } from "lucide-react";
 
 import { ConversationWorkspace } from "./components/ConversationWorkspace";
 import { UsageDashboard } from "./components/UsageDashboard";
 
 const ProjectWorkspace = lazy(() => import("./components/ProjectWorkspace").then((module) => ({ default: module.ProjectWorkspace })));
+const MemoryWorkspace = lazy(() => import("./components/MemoryWorkspace").then((module) => ({ default: module.MemoryWorkspace })));
+const ResearchWorkspace = lazy(() => import("./components/ResearchWorkspace").then((module) => ({ default: module.ResearchWorkspace })));
+const CreativeStudio = lazy(() => import("./components/CreativeStudio").then((module) => ({ default: module.CreativeStudio })));
 
 type ApiState = "checking" | "online" | "offline";
 type Theme = "system" | "light" | "dark";
@@ -30,6 +33,9 @@ export function App() {
   const [theme, setTheme] = useState<Theme>("system");
   const [activeSection, setActiveSection] = useState("overview");
   const [projectsVisited, setProjectsVisited] = useState(false);
+  const [memoryVisited, setMemoryVisited] = useState(false);
+  const [researchVisited, setResearchVisited] = useState(false);
+  const [creativeVisited, setCreativeVisited] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -74,7 +80,10 @@ export function App() {
   function navigate(section: string): void {
     setActiveSection(section);
     if (section === "projects") setProjectsVisited(true);
-    const target = section === "overview" ? "overview" : section === "usage" ? "usage-dashboard" : section === "projects" ? "projects" : "conversations";
+    if (section === "memory") setMemoryVisited(true);
+    if (section === "research") setResearchVisited(true);
+    if (section === "creative") setCreativeVisited(true);
+    const target = section === "overview" ? "overview" : section === "usage" ? "usage-dashboard" : section === "projects" ? "projects" : section === "memory" ? "memory" : section === "research" ? "research" : section === "creative" ? "creative" : "conversations";
     window.requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView?.({ behavior: lowResource ? "instant" : "smooth", block: "start" }));
     if (section === "settings") document.getElementById("appearance-setting")?.focus({ preventScroll: true });
   }
@@ -96,6 +105,15 @@ export function App() {
           </button>
           <button aria-current={activeSection === "projects" ? "page" : undefined} className={`nav-item${activeSection === "projects" ? " is-active" : ""}`} onClick={() => navigate("projects")} type="button" title="Project workspaces">
             <FolderKanban aria-hidden="true" size={17} /><span>Projects</span>
+          </button>
+          <button aria-current={activeSection === "memory" ? "page" : undefined} className={`nav-item${activeSection === "memory" ? " is-active" : ""}`} onClick={() => navigate("memory")} type="button" title="Memory and knowledge base">
+            <BookOpen aria-hidden="true" size={17} /><span>Memory</span>
+          </button>
+          <button aria-current={activeSection === "research" ? "page" : undefined} className={`nav-item${activeSection === "research" ? " is-active" : ""}`} onClick={() => navigate("research")} type="button" title="Web research with citations">
+            <Search aria-hidden="true" size={17} /><span>Research</span>
+          </button>
+          <button aria-current={activeSection === "creative" ? "page" : undefined} className={`nav-item${activeSection === "creative" ? " is-active" : ""}`} onClick={() => navigate("creative")} type="button" title="Creative Studio">
+            <Sparkles aria-hidden="true" size={17} /><span>Creative Studio</span>
           </button>
           <button aria-current={activeSection === "usage" ? "page" : undefined} className={`nav-item${activeSection === "usage" ? " is-active" : ""}`} onClick={() => navigate("usage")} type="button" title="Usage and budgets">
             <Gauge aria-hidden="true" size={17} /><span>Usage & budgets</span>
@@ -121,8 +139,8 @@ export function App() {
 
       <main className="app-main" id="main-content" tabIndex={-1}>
         <header className="topbar">
-          <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeSection === "overview" ? "Overview" : activeSection === "settings" ? "Settings" : activeSection === "usage" ? "Usage & budgets" : activeSection === "projects" ? "Projects" : "Conversations"}</strong></div>
-          <div className="topbar-actions"><span className="phase-label">PHASE 08 · PROJECT WORKSPACES</span><span className="keyboard-hint"><Command aria-hidden="true" size={13} /> + ⇧ N</span><button className="mobile-low-resource" aria-pressed={lowResource} onClick={() => setLowResource((value) => !value)} type="button"><Gauge aria-hidden="true" size={15} /><span>Low-resource</span></button></div>
+          <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeSection === "overview" ? "Overview" : activeSection === "settings" ? "Settings" : activeSection === "usage" ? "Usage & budgets" : activeSection === "projects" ? "Projects" : activeSection === "memory" ? "Memory" : activeSection === "research" ? "Research" : activeSection === "creative" ? "Creative Studio" : "Conversations"}</strong></div>
+          <div className="topbar-actions"><span className="phase-label">PHASE 15 · CREATIVE STUDIO</span><span className="keyboard-hint"><Command aria-hidden="true" size={13} /> + ⇧ N</span><button className="mobile-low-resource" aria-pressed={lowResource} onClick={() => setLowResource((value) => !value)} type="button"><Gauge aria-hidden="true" size={15} /><span>Low-resource</span></button></div>
         </header>
         <div className="content-column">
           <section className="welcome" id="overview" aria-labelledby="welcome-title">
@@ -137,6 +155,9 @@ export function App() {
           {projectsVisited && <div id="projects" hidden={activeSection !== "projects"}><Suspense fallback={<p role="status">Loading project workspace…</p>}><ProjectWorkspace /></Suspense></div>}
           {activeSection !== "projects" && <>
             <div id="conversations" className="workspace-anchor"><ConversationWorkspace onThemeChange={setTheme} /></div>
+            {memoryVisited && <div id="memory" hidden={activeSection !== "memory"}><Suspense fallback={<p role="status">Loading memory and knowledge base…</p>}><MemoryWorkspace /></Suspense></div>}
+            {researchVisited && <div id="research" hidden={activeSection !== "research"}><Suspense fallback={<p role="status">Loading web research…</p>}><ResearchWorkspace /></Suspense></div>}
+            {creativeVisited && <div id="creative" hidden={activeSection !== "creative"}><Suspense fallback={<p role="status">Loading Creative Studio…</p>}><CreativeStudio /></Suspense></div>}
             <UsageDashboard />
           </>}
           <footer className="footer-note"><span className="footer-indicator" aria-hidden="true" /><span>Local development · Provider credentials remain on the backend</span><span className="footer-shortcuts">⌘/Ctrl + Shift + N · New conversation&nbsp;&nbsp; | &nbsp;&nbsp;⌘/Ctrl + Shift + L · Focus chat</span></footer>

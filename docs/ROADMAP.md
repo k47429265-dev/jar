@@ -1,6 +1,6 @@
 # JARVIS roadmap
 
-This roadmap mirrors the master specification. Implement one phase at a time, satisfy its acceptance criteria, update records, and stop at its boundary. Phases 00–09 are complete within their documented local scopes. Live provider/billing behavior, generated-output quality and manual browser/device/accessibility QA remain unverified.
+This roadmap mirrors the master specification. Implement one phase at a time, satisfy its acceptance criteria, update records, and stop at its boundary. Phases 00–15 are implemented/complete within their documented local scopes. Phase 10 live provider/billing behavior, Phase 11 live model/sandbox behavior, Phase 15 live image-provider behavior, and manual browser/device/accessibility QA remain unverified.
 
 | Phase | Scope | Status / gate |
 |---:|---|---|
@@ -14,12 +14,12 @@ This roadmap mirrors the master specification. Implement one phase at a time, sa
 | 07 | Cost accounting and multi-model routing | Complete within local acceptance scope (67 backend, 16 frontend tests before Phase 08); provider/billing and manual UI limits remain |
 | 08 | Project workspaces and file management | Complete within local acceptance scope (manual UI/device/accessibility QA remains) |
 | 09 | AI software development engine | Complete within automated/local acceptance scope (100 backend tests, 19 frontend tests); live-provider output quality and manual UI QA remain unverified |
-| 10 | Isolated cloud execution and preview | Not started; sandbox provider/billing approval required |
-| 11 | Evidence-based bounded automatic debugging | Not started |
-| 12 | User-controlled memory and knowledge base | Not started |
-| 13 | Web research with citations | Not started |
-| 14 | Push-to-talk voice | Not started; per-provider cost/privacy check |
-| 15 | Documents and creative studio | Not started; paid media operations need explicit authorization |
+| 10 | Isolated cloud execution and preview | Locally implemented/automated-tested; E2B account, live cloud acceptance and billing remain unverified and unauthorized |
+| 11 | Evidence-based bounded automatic debugging | Complete within local/fake-provider acceptance scope; real model/cloud rechecks remain unverified |
+| 12 | User-controlled memory and knowledge base | Complete within local acceptance; keyword-only retrieval and documented parser limits; see Phase 12 reports |
+| 13 | Web research with citations | Implemented and locally automated-validated; live Tavily search requires user-configured credentials and explicit authorization; see Phase 13 reports |
+| 14 | Push-to-talk voice | Implemented and locally automated-tested; real browser/device speech behavior, playback and accessibility remain unverified; see Phase 14 reports |
+| 15 | Documents and creative studio | Implemented and locally validated; optional image generation is gated; video deferred pending estimated-cost flow; see Phase 15 reports |
 | 16 | Scoped browser/desktop assistance | Not started; consequential actions approval-bound |
 | 17 | Reminders and productivity automation | Not started; laptop-off limitation visible |
 | 18 | MCP, plugins, measured multi-agent workflows | Not started; authorization remains local |
@@ -31,4 +31,4 @@ This roadmap mirrors the master specification. Implement one phase at a time, sa
 - No shortcut implementation of future modules or fake demonstrations.
 - Research provider terms/pricing immediately before each paid or external integration phase; no service activation without user permission.
 - A phase is not marked complete on code presence alone: run focused tests, full applicable validations, document manual setup/limitations, and report verifiable outcomes.
-- Phase 08 outcomes and limitations are recorded in [`PHASE_08_COMPLETION_REPORT.md`](PHASE_08_COMPLETION_REPORT.md) and [`PHASE_08_ARCHITECTURE_REVIEW.md`](PHASE_08_ARCHITECTURE_REVIEW.md). Phase 09's local scope is complete; do not begin Phase 10 without explicit approval after its completion report.
+- Phase 08 outcomes and limitations are recorded in [`PHASE_08_COMPLETION_REPORT.md`](PHASE_08_COMPLETION_REPORT.md) and [`PHASE_08_ARCHITECTURE_REVIEW.md`](PHASE_08_ARCHITECTURE_REVIEW.md). Phase 09 through Phase 12 local scopes were verified before proceeding. Phase 13 through Phase 15 are implemented and locally validated within their documented scopes. Stop and wait for explicit approval before Phase 16. Real provider/service activation remains separately gated.

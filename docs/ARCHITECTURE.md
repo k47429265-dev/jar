@@ -1,6 +1,6 @@
 # JARVIS architecture baseline
 
-**Status:** Phases 01–09 are implemented within documented local boundaries. Phase 09 live-provider output quality and manual browser/accessibility QA remain unverified; Phase 10+ remains target architecture.
+**Status:** Phases 01–15 are implemented within documented local boundaries. Live provider behavior and manual browser/accessibility QA remain unverified. Phase 16+ remains target architecture.
 **Source of truth:** Master specification sections 3–14.
 **Updated:** 2026-12-20.
 
@@ -28,10 +28,20 @@ React + TypeScript browser UI
             ├─ SQLite (SQLAlchemy/Alembic) + FTS5 where supported
             └─ local files/artifacts in an app-owned data directory
 
-Later, on-demand only: isolated cloud sandbox behind a provider-neutral interface.
+Optional on-demand: isolated cloud sandbox behind a provider-neutral interface.
 ```
 
-Phases 01–09 are implemented within their documented local boundaries. Phase 09's provider-backed software planner uses the existing metered provider interface, strict structured outputs, a bounded selected project context, and grouped source generation. It returns a proposal without writing; explicit approval applies only the proposed paths after base-file hash checks. Project instructions are stored in project metadata. Generated code remains inert text and is never executed by JARVIS. Live provider output and manual QA remain unverified; Phase 10 sandboxing and later modules remain target architecture.
+Phases 01–14 are implemented within their documented local boundaries. Phase 09 generation remains proposal-first. Phase 10 adds separately configured E2B remote operations; Phase 11 uses bounded evidence from those failed runs to propose repairs. Phase 12 adds local explicit memory/document retrieval. Phase 13 adds optional external web search with evidence-linked reports. Phase 14 adds browser-native, explicit push-to-talk and device speech playback. Generated code never runs in the JARVIS backend. Live provider/model behavior, browser voice behavior and manual QA remain unverified; Phase 16+ is target architecture.
+
+## Phase 10 cloud-execution boundary
+
+The project executor owns a narrow provider-neutral interface and maps fixed `(runtime, operation)` enums to deterministic command plans. It accepts no model- or caller-supplied host shell command. E2B SDK integration is optional and fail-closed behind backend-only key/enable/budget configuration. Source synchronization reuses the filtered managed-project ZIP export and revalidates project-relative paths, allowed roots and byte/count limits. The integration passes no backend environment variables to the sandbox. Build/test jobs run outside the request loop; API state/logs are bounded, per-operation approval is required, runtime duration and concurrency are limited, and cleanup is explicit with provider timeout fallback. Public preview is separately disabled by default and requires explicit operator opt-in.
+
+Execution history and artifacts are currently in-process memory, so this is not a durable job queue; provider timeout is the restart cleanup backstop. Cloud price estimate is not a provider hard cap. See `PHASE_10_ARCHITECTURE_REVIEW.md` for network/DNS, preview exposure, state-loss and external-verification limitations.
+
+## Phase 11 repair boundary
+
+Automatic debugging starts only from a failed, project-owned Phase 10 build/test execution. Deterministic code classifies and bounds diagnostic evidence, masks common credential-like lines, and selects a small source/test context. A metered provider returns a strict structured patch for existing selected `source/` files only; tests are read-only, and logs/source remain untrusted data. The reviewed patch is proposal-only until exact content/base hashes are revalidated, the user approves, and a pre-repair project snapshot is created. Repair history stores attempt/failure fingerprints and validation metadata, not logs or source patch bodies. Attempt limits and duplicate-patch detection are enforced locally. Actual rechecks use only separately approved Phase 10 sandbox operations. Only all required successful build/test outcomes can be marked verified. See the Phase 11 architecture review for residual limits.
 
 ## Trust boundaries and data flow
 
@@ -40,7 +50,7 @@ Phases 01–09 are implemented within their documented local boundaries. Phase 0
 3. Before a model call, server checks model capability, approved provider/data classification, budget, timeout, and cancellation. Only minimum required information is sent over TLS to a configured provider.
 4. Model tool output is an untrusted proposal. Parse strict schemas; verify registry membership, scope, deterministic policy and budget; bind approval to exact operation/target/arguments; then execute.
 5. Persist observable task state/checkpoints and results. Do not persist private chain-of-thought. A consequential ambiguous failure must be reconciled rather than blindly replayed.
-6. In later code execution phases, generated code runs in a separately authorized cloud sandbox, never in the JARVIS backend process. Synchronize only chosen workspace files, use resource/time/network controls, separate preview origins, and explicitly clean up.
+6. Phase 10 remote operations run only in a separately configured cloud sandbox, never in the JARVIS backend process. Synchronization is limited to vetted project export roots; fixed operation plans, resource/time/network controls, separately gated preview origins and explicit cleanup apply. Live provider behavior remains unverified.
 
 ## Runtime topology
 
@@ -68,7 +78,7 @@ Phases 02–03 store a singleton non-secret settings row, conversations, and mes
 
 ## Deliberate non-goals for the foundation
 
-No agent framework, multi-agent delegation, semantic/vector database, scheduler, MCP client, desktop shell, browser automation, local LLM, sandbox provider, voice stack, or fake feature pages. These are later phases and require fresh research and acceptance criteria.
+No agent framework, multi-agent delegation, semantic/vector database, scheduler, MCP client, desktop shell, browser automation, local LLM, second sandbox provider, or fake feature pages. Phase 14 adds browser-native, explicit push-to-talk; external/provider-backed voice, continuous listening, wake words and local audio models remain deferred pending fresh research and acceptance criteria.
 
 ## Implemented phase boundaries
 
@@ -88,4 +98,36 @@ No agent framework, multi-agent delegation, semantic/vector database, scheduler,
 
 **Phase 08:** project catalog and UUID-isolated directory layout, bounded text file APIs/tree/search/compare, lazy editor with tabs and unsaved state, integrity-checked snapshots/restore, and safe curated ZIP import/export. File/archive size limits are configurable; project control metadata/snapshots/artifacts remain out of exports. No new dependency or migration. Manual visual/accessibility/device QA remains outstanding; see the Phase 08 architecture review and completion report.
 
-**Not implemented / still gated:** Phase 10 sandboxed execution, project deletion/rename, memory, and later roadmap modules. Generated code is never executed by the Phase 09 planner. Do not start Phase 10 before the Phase 09 completion report is reviewed and explicitly approved.
+**Phase 09:** metered structured planning and source proposal/apply; generated code is not run by the planner itself.
+
+**Phase 10:** optional E2B sandbox adapter, allowlisted project synchronization, fixed Python/Node operations, bounded logs/status/cost estimate, cleanup and opt-in public preview. Provider/account activation is disabled and unverified; in-memory state is not durable. See Phase 10 review/report.
+
+**Phase 11:** bounded failure classification, redacted diagnostic extraction, relevant-file selection, strict source-only repair proposals, snapshot-backed explicit apply, persisted attempt/failure history, repeat/unchanged-failure detection, configurable limits and separately approved build/test revalidation. Only verified successful results are marked verified. See Phase 11 review/report.
+
+**Not implemented / still gated:** Phase 16+ roadmap modules; project delete/rename remain out of scope. Phases 13–15 are complete within their documented local limitations; stop and wait for explicit approval before Phase 16.
+
+## Phase 12 memory and knowledge boundary
+
+The local persistence module now owns explicit `MemoryEntry`, `KnowledgeDocument`, `KnowledgeChunk`, and `ConversationSummary` tables. Memory categories are user-managed and scoped by personal/project identifiers. Document original bytes are ephemeral: the backend validates/extracts text, stores bounded overlapping chunks and source locations, then discards the upload. A local normalized keyword overlap ranker supplies only top excerpts to chat. Provider context therefore contains short retrieved passages rather than full documents; citations are appended using stored source metadata. Deletion removes document/chunk rows from active search; reindex is a replacement upload. Long conversations receive an extractive digest and use it with the newest 12 turns. Private chat skips history writes, memory/document retrieval, explicit memory creation and summary refresh.
+
+Phase 12 adds pypdf only for PDF text extraction; OOXML is parsed with stdlib ZIP/XML. No embedding/vector store or FTS5 dependency is introduced. Current limitations include no `.xls`, no OCR, token-overlap (not semantic) ranking, no benchmark corpus, and no source-byte retention. See `PHASE_12_ARCHITECTURE_REVIEW.md`.
+
+## Phase 13 external research boundary
+
+Phase 13 adds `ResearchService`/`SearchProvider` as a provider-owned, non-persistent research path and one Tavily Search API adapter. The UI checks provider readiness and submits explicit bounded query requests; `JARVIS_TAVILY_API_KEY` remains server-side and is not included in status or response payloads. Search is disabled when the optional secret is absent. External provider costs/data processing require separate user review and authorization.
+
+The application consumes bounded search-result content returned by Tavily. It does not fetch arbitrary result URLs or follow redirects. Public HTTPS source links are validated, de-duplicated, and ranked using a documented official-domain heuristic. Result page text is untrusted and is rendered as text only; report Markdown prose is escaped. Research output has no connection to the tool registry, project filesystem, or policy changes. No LLM synthesis is run; the report presents cited evidence excerpts and explicitly declines to adjudicate conflicts.
+
+Publication timestamps are provider metadata. Parseable dates older than 365 days are marked stale; missing/unparseable values are shown as unknown/unassessed. This generic age cutoff does not establish source accuracy and is not an authoritative freshness rule for fast-changing domains. Retrieval failures remain explicit; report/results are returned to the caller and not stored in SQLite. No schema migration was needed. The live provider/account/data path and manual UI/accessibility checks remain unverified; see Phase 13 report and review.
+
+
+## Phase 14 voice boundary
+
+The browser-only Phase 14 voice flow is documented in [`PHASE_14_ARCHITECTURE_REVIEW.md`](PHASE_14_ARCHITECTURE_REVIEW.md). Web Speech API recognition receives the user-selected live microphone track when the browser supports it; on-device mode is default and browser-managed processing requires explicit opt-in. Only a reviewed final transcript is submitted through the normal metered/policy-controlled chat stream. Browser SpeechSynthesis provides optional playback and interruption. Capture is bounded and released on stop, end/error, timeout, disable, conversation switch and unmount. No backend audio endpoint, audio persistence, credential, new dependency, wake word or background capture is introduced. Browser/API support and target-device behavior remain unverified.
+
+
+## Phase 15 creative artifact boundary
+
+The Creative Studio is a separately lazy-loaded UI backed by a local artifact/job service. Deterministic renderers create Markdown, DOCX, PPTX, XLSX, PDF, SVG chart/diagram and PNG poster outputs. A SQLite registry stores bounded metadata; artifact bytes live in a private app-data directory written atomically, checked against recorded byte length/SHA-256 on read, and served only through explicit download routes. Job processing is bounded and asynchronous within one process; queued/running jobs recover as failed after restart rather than pretending to resume.
+
+Image generation/edit uses an optional OpenAI adapter, disabled by default and invoked only when both server-side enable/key configuration and per-job paid/data-transfer authorization are present. This path does not use the existing token budget ledger or promise a provider-enforced spend cap; the UI discloses that limitation before submission. Failed provider jobs create no artifact. Video is not implemented without a reliable estimated-cost-before-confirmation flow. Optional generated audio is deferred pending a current supported provider/API lifecycle review; browser speech playback remains in Phase 14. See ADR-0024 and Phase 15 review.

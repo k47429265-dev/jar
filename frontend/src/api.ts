@@ -237,7 +237,7 @@ async function responseMessage(response: Response): Promise<string> {
 
 export async function streamChat(
   conversationId: string,
-  payload: { content: string; model_id: string },
+  payload: { content: string; model_id: string; private_mode?: boolean; project_id?: string | null },
   signal: AbortSignal,
   handlers: {
     onStart: () => void;
