@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20 — Phase 08 project workspaces and file management (local acceptance complete)
+
+- Added isolated UUID project directories, JSON project metadata, project catalog integration and a defined source/tests/documentation/snapshots/artifacts layout.
+- Added bounded project APIs for file tree/read/write/search/compare, content-hash snapshots and rollback, safe ZIP import and selected-project ZIP export with operational metadata excluded.
+- Added a lazily loaded project explorer and built-in text editor with multiple tabs, unsaved markers, save/compare, search, snapshots and archive actions. No production dependency or database migration added.
+- Added 15 backend project tests and a frontend project editor workflow test. Backend 82 tests/Ruff/format and frontend 18 tests/typecheck/build passed. Manual visual/device/accessibility QA remains outstanding; wait for Phase 09 approval.
+
 All notable repository changes are recorded here.
 
 ## 2026-12-20 — Phase 07 cost management and multi-model routing (local acceptance complete)

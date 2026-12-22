@@ -3,7 +3,7 @@
 **Last checked:** 2026-12-20. These are known boundaries, not reported runtime bugs.
 
 1. **Target hardware unknown.** Inspected specs are from an Arena execution container, not the user's laptop. Need target OS, CPU/RAM/free disk, browser and deployment preference before promising compatibility or desktop packaging.
-2. **Phase 07 external behavior remains unverified.** Local acceptance is complete and public model identifiers/capabilities/prices were rechecked against official pages on 2026-12-20. Live provider authentication, schemas, billing/retention and invoice reconciliation remain unverified; manual browser/device/accessibility review was not run. No Phase 08 code has started.
+2. **Phase 07 external behavior remains unverified.** Local acceptance is complete and public model identifiers/capabilities/prices were rechecked against official pages on 2026-12-20. Live provider authentication, schemas, billing/retention and invoice reconciliation remain unverified; manual browser/device/accessibility review was not run.
 3. **Python 3.14 not executed here.** Dependencies and tests ran on Python 3.11.2; an earlier `uv python install 3.14.11` failed because the runner did not trust the GitHub certificate chain. TLS verification was not bypassed. Python 3.14 remains preferred but unverified here.
 4. **Node differs from preferred baseline.** Frontend dependencies/build were tested on Node 22.22.3, meeting checked Vite/Vitest/jsdom engines. Node 24 LTS is recommended but not tested here.
 5. **SQLite data is unencrypted at rest.** The default per-user directory and POSIX database file are owner-only where the filesystem supports permissions, but this is not encryption. Protect the OS account/disk. Backups are unencrypted local copies.
@@ -19,4 +19,6 @@
 15. **Cross-platform/runtime unknowns remain.** FTS5, target OS, browser/device behavior, manual accessibility and low-resource performance are not verified on the user's laptop. Workspace file operations fail closed unless race-safe POSIX descriptor APIs are available (currently Windows is unsupported); synchronous OS worker threads cannot be forcibly terminated once running. Expired approval rows are not background-pruned.
 16. **Provider schema and real billing remain unverified.** Mocked SDK events and controlled chat/task providers validate local dispatch and response handling, not live model schema acceptance, account entitlement, outages, usage normalization, or actual bills.
 
-Resolve each item only in the relevant approved phase. Do not silently convert unknowns into assumptions. See `PHASE_07_COMPLETION_REPORT.md` for the current gate.
+17. **Phase 08 project limitations.** Manual browser/assistive-technology/target-device QA remains outstanding. The editor is a basic monospaced UTF-8 editor without language tooling or external-edit conflict detection. Files above the configured limit are omitted from search, snapshots and exports; project data/snapshots are plaintext, credential filtering is heuristic, and there is no project delete/rename, retention quota or encryption. See `PHASE_08_COMPLETION_REPORT.md`.
+
+Resolve each item only in the relevant approved phase. Do not silently convert unknowns into assumptions. Phase 08 is locally acceptance-tested; wait for explicit approval before Phase 09.

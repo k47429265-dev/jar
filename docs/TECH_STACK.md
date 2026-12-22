@@ -1,7 +1,7 @@
 # Proposed technology stack
 
 **Snapshot checked:** 2026-12-20
-**Status:** Phases 01–07 stack implemented and lockfiles updated. Python 3.11.2 / Node 22.22.3 runner verified; recheck upstream releases before upgrades. Phase 07 public model/pricing facts were rechecked, but live provider behavior remains unverified.
+**Status:** Phases 01–08 implemented using existing locked dependencies. Python 3.11.2 / Node 22.22.3 runner verified; recheck upstream releases before upgrades. Phase 07 live provider behavior and Phase 08 manual UI/device review remain unverified.
 
 ## Primary runtime matrix
 
@@ -28,7 +28,7 @@
 
 ## Later-phase candidates (do not install now)
 
-- Phase 08: CodeMirror as default lightweight editor; compare lazy-loaded Monaco only after measuring bundle/memory cost.
+- Phase 08: implemented a built-in lazy-loaded monospaced editor without a new dependency. Revisit CodeMirror only if syntax-aware editing becomes a validated requirement; Monaco remains deferred pending measured bundle/memory need.
 - Phase 12: SQLite FTS5 first; no embedding provider or vector extension before measured retrieval need and approved spend.
 - Phase 14: browser push-to-talk and cloud speech adapters after current provider/privacy/pricing verification.
 - Phase 15: install only the relevant artifact libraries (python-docx, python-pptx, openpyxl, a chosen PDF library, Pillow) when document/media phase begins.

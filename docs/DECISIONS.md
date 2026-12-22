@@ -120,6 +120,17 @@
 - **Consequences:** Existing provider calls are disabled until local budgets are configured. Real account entitlements, token billing, and Gemini schema compatibility remain unverified without an explicitly authorized live test. See [`PHASE_07_ARCHITECTURE_REVIEW.md`](PHASE_07_ARCHITECTURE_REVIEW.md).
 - **Sources checked 2026-12-20 and rechecked during final Phase 07 review:** https://ai.google.dev/gemini-api/docs/openai · https://aistudio.google.com/docs/models/gemini-3.6-flash · https://ai.google.dev/gemini-api/terms · https://developers.openai.com/api/docs/pricing · https://developers.openai.com/api/docs/models/gpt-6-luna · https://developers.openai.com/api/docs/models/gpt-6.1-terra. Current public prices/model metadata matched the catalog; no live provider call or invoice was verified.
 
+## ADR-0016 — Isolated project directories with bounded file and archive APIs
+
+- **Status:** Implemented and locally acceptance-tested for Phase 08.
+- **Date:** 2026-12-20.
+- **Decision:** Keep projects under the existing application data directory, one UUID-named directory per project, with `source/`, `tests/`, `documentation/`, `snapshots/`, `artifacts/`, `project.json`, and `project_summary.md`. Store metadata as local JSON and source content as files; no new database tables or production dependencies. Expose only project-relative allowlisted UTF-8 text operations. Keep project tooling separate from admin-approved workspace roots.
+- **Archive policy:** Import archives as bounded raw ZIP requests, validate every entry (relative path, no traversal/absolute/Windows separators/symlinks/duplicates, allowed content roots and text suffixes, per-file/total size, UTF-8 and heuristic credential screening) before project creation. Export selected-project eligible source/tests/documentation and summary only; omit control metadata, snapshots, artifacts, secrets/hidden files and oversized files.
+- **Editor/snapshot policy:** Lazy-load the built-in monospaced editor when Projects opens; preserve tab drafts and show dirty state. Snapshot manifests hash eligible files; restore verifies all entries before mutation and creates a pre-restore rollback snapshot. Files over the configured editor cap are warned about and excluded from search, snapshots and ZIP export; restore preserves uncaptured oversized files.
+- **Rationale:** Satisfies the specified local project management and safety boundaries without introducing a database migration, broad filesystem permission, editor package or code execution surface.
+- **Alternatives:** Put project content into the application database (unnecessary duplication/large text blobs); export entire project root (would leak operational metadata/snapshots/artifacts); use `extractall` (unsafe); install Monaco or a full IDE framework (unnecessary weight for the Phase 08 file editor); expose arbitrary paths (rejected).
+- **Consequences/limitations:** Project contents and snapshots are plaintext and not encrypted at rest; screening is heuristic. The editor has no language tooling or external-edit conflict handling. There is no project delete/rename or snapshot quota. The local API is unauthenticated and must remain loopback-only. Manual browser/device/accessibility QA remains outstanding. See `PHASE_08_ARCHITECTURE_REVIEW.md`.
+
 ## Decision log policy
 
 Record future changes with status, context, decision, alternatives, date, trade-offs, security/cost impact, migration or rollback path, and source links. Never silently replace the selected architecture.

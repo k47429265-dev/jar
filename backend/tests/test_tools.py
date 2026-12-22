@@ -37,7 +37,7 @@ def _workspace(path: Path, *, permissions: set[str] | None = None) -> ApprovedWo
     )
 
 
-def test_registry_lists_supported_tools_and_project_listing_is_truthful() -> None:
+def test_registry_lists_supported_tools_and_project_listing_uses_catalog() -> None:
     registry = create_tool_registry()
     assert {tool.name for tool in registry.discover()} == {
         "current_datetime",
@@ -47,17 +47,15 @@ def test_registry_lists_supported_tools_and_project_listing_is_truthful() -> Non
         "workspace_read_file",
         "workspace_create_file",
     }
-    context = ToolContext((), ProjectCatalog())
+    context = ToolContext((), ProjectCatalog(({"id": "project-1", "name": "Demo"},)))
     prepared = registry.prepare("project_list", "{}")
     outcome = asyncio.run(registry.dispatch(prepared, context))
     assert outcome.status == "completed"
     assert outcome.output is not None
     assert outcome.output.model_dump() == {
-        "available": False,
-        "projects": [],
-        "message": (
-            "Project listing is unavailable: the project workspace catalog is a later phase."
-        ),
+        "available": True,
+        "projects": [{"id": "project-1", "name": "Demo"}],
+        "message": None,
     }
 
 

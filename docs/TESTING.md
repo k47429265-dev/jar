@@ -2,21 +2,26 @@
 
 **Updated:** 2026-12-20. Results below are from the Arena Debian 12 container (Python 3.11.2, Node 22.22.3/npm 10.9.8), not the user's laptop. Provider behavior was tested only through fakes; no live API calls were made.
 
-## Phase 07 current validation
+## Phase 08 current validation
 
 | Command / check | Actual result |
 |---|---|
-| Backend `.venv/bin/ruff format --check app migrations tests` | Passed; 37 files already formatted |
-| Backend `.venv/bin/ruff check app migrations tests` | Passed; all checks passed |
-| Backend `.venv/bin/pytest -q` | **67 passed**; includes Gemini fake-SDK completion/stream/tool/usage contracts, malformed tool-call rejection and uncertain reservation handling, current model metadata, plus policy/catalog APIs, budget/concurrency, routing, fallback and prior phase regressions |
-| Fresh isolated SQLite migration | Passed; upgrade to head, all 16 ORM metadata tables present, Alembic check “No new upgrade operations detected.” |
-| Frontend `npm test -- --reporter=dot` | **16 passed** in 5 files, including integrated dashboard, zero-budget disabled chat and no-key conditions |
+| Backend `.venv/bin/ruff check app migrations tests` | Passed: all checks passed |
+| Backend `.venv/bin/ruff format --check app migrations tests` | Passed |
+| Backend `.venv/bin/pytest -q` | **82 passed**, including project isolation/layout, managed CRUD/read/write, search, paths/symlinks, controlled size warnings, compare, snapshot/restore, selected-project export, safe ZIP import, API endpoints, and prior phase regressions |
+| Frontend `npm test -- --reporter=dot` | **18 passed** across 6 files; includes project workspace load/edit/unsaved/save behavior |
 | Frontend `npm run typecheck` | Passed |
-| Frontend `npm run build` | Passed with Vite 8.4.4 |
-| Live provider / paid request | **Not run**. No credentials/account were used; all provider behavior remains unverified against live services. |
-| Manual browser/device/accessibility review | Not run; automated DOM tests/build do not establish visual or assistive-technology behavior. |
+| Frontend `npm run build` | Passed; project workspace is a lazy-loaded chunk |
+| Database migrations | No Phase 08 schema changes or migration required |
+| `git diff --check` | Passed after final changes |
+| Live provider / paid request | **Not run**; no live or paid provider operation was performed. |
+| Manual browser/device/accessibility review | Not run; manual project explorer/editor/archive/restore/keyboard/responsive/accessibility QA remains outstanding. |
 
-Exact acceptance limitations: [`PHASE_07_COMPLETION_REPORT.md`](PHASE_07_COMPLETION_REPORT.md). A model/provider fact or rate in the seed catalog is not guaranteed current, not independently validated by the application, and not a quote. Local SQLite budgets are not provider hard caps. No live invoice reconciliation was performed.
+Phase 08 report: [`PHASE_08_COMPLETION_REPORT.md`](PHASE_08_COMPLETION_REPORT.md). Large files have controlled warnings/errors and are excluded from editor/search/snapshot/export. The editor is not a full IDE. Phase 07's live provider/billing limitations remain documented separately.
+
+## Phase 07 prior validation
+
+Earlier Phase 07 validation passed with Ruff, **67 backend tests**, **16 frontend tests**, a 16-table isolated SQLite migration/Alembic check, typecheck and production build. See [`PHASE_07_COMPLETION_REPORT.md`](PHASE_07_COMPLETION_REPORT.md) for exact evidence and limitations.
 
 ## Phase 06 final validation
 
@@ -120,6 +125,6 @@ Python 3.14.11 acquisition via uv previously failed because the runner did not t
 
 ## Later-phase validation plan
 
-- **04, 06 and 07:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release. Phase 07 local acceptance is complete; its live provider/billing and manual UI limitations remain documented.
+- **04, 06, 07 and 08:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release. Phase 07 live provider/billing and Phase 08 project UI/device/accessibility limitations remain documented.
 - **08–11:** Workspace/ZIP boundaries, snapshots/restore/export; actual isolated builds/tests with bounded logs; never claim unexecuted code works.
-- **12–20:** memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows. Do not begin Phase 08 before explicit approval.
+- **09–20:** software generation/execution safety, memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows. Do not begin Phase 09 before explicit approval.

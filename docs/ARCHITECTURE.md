@@ -1,6 +1,6 @@
 # JARVIS architecture baseline
 
-**Status:** Phases 01–07 are implemented within their documented local boundaries; Phase 08+ remains target architecture.
+**Status:** Phases 01–08 are implemented within their documented local boundaries; Phase 09+ remains target architecture.
 **Source of truth:** Master specification sections 3–14.
 **Updated:** 2026-12-20.
 
@@ -31,7 +31,7 @@ React + TypeScript browser UI
 Later, on-demand only: isolated cloud sandbox behind a provider-neutral interface.
 ```
 
-The current implementation includes Phases 01–06: local API/config/logging/health, SQLite conversations/settings/messages plus exact-action approval and audit records, provider-neutral chat, scoped local tools, a responsive workspace UI, and a custom durable async task state machine persisted in SQLite. Phase 06 task/run/step/checkpoint/event tables and APIs are implemented; each proposed action still uses the Phase 05 registry and permission/approval path. Cost accounting, project/workspace CRUD, memory and later modules remain targets. Do not treat the Phase 05 configured-directory scope as the future project workspace system.
+The current implementation includes Phases 01–08: local API/config/logging/health, SQLite conversations/settings/tasks/costs, provider-neutral chat, scoped registered tools, durable task runtime, cost controls, and isolated project directories. Phase 08 project metadata and files live under the application data root, separate from administrator-approved arbitrary workspaces. Project content is accessed through the project service/API and a lazily loaded editor; generated code is not executed. Memory and Phase 09+ modules remain targets.
 
 ## Trust boundaries and data flow
 
@@ -86,4 +86,6 @@ No agent framework, multi-agent delegation, semantic/vector database, scheduler,
 
 **Phase 07:** provider registry and logical roles, deterministic complexity routing/model overrides, optional paid-confirmed Gemini-compatible provider, provider/model capability and privacy profiles, effective-dated USD token prices, local per-request usage ledger, serialized daily/monthly/task budget reservations, output/call caps, warnings, fail-closed unknown-cost/config handling, opt-in pre-output fallback, usage APIs and dashboard. All estimates remain estimates; local limits are not provider-side hard caps. Backend/fake-provider tests validate local behavior only. Live compatibility, account entitlement, current model/pricing facts, actual bills and invoice reconciliation are unverified; see [`PHASE_07_COMPLETION_REPORT.md`](PHASE_07_COMPLETION_REPORT.md).
 
-**Not implemented:** project/workspace CRUD, memory, or later roadmap modules. Phase 08 has not started and awaits explicit approval.
+**Phase 08:** project catalog and UUID-isolated directory layout, bounded text file APIs/tree/search/compare, lazy editor with tabs and unsaved state, integrity-checked snapshots/restore, and safe curated ZIP import/export. File/archive size limits are configurable; project control metadata/snapshots/artifacts remain out of exports. No new dependency or migration. Manual visual/accessibility/device QA remains outstanding; see the Phase 08 architecture review and completion report.
+
+**Not implemented:** project deletion/rename, memory, generated-code execution, sandboxing, or Phase 09+ roadmap modules. Wait for explicit approval before Phase 09.

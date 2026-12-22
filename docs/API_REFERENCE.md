@@ -1,10 +1,10 @@
 # API reference
 
-**Status:** Phases 01–07 implement local health, persisted conversations/messages/preferences, normalized multi-provider chat, typed tool dispatch, scoped workspace operations, exact-action approvals, durable bounded tasks, local cost controls and usage dashboard. Phase 07 is complete within its local acceptance scope; live provider and manual UI validation remain unverified. See its completion report.
+**Status:** Phases 01–08 implement local health, persisted conversations/messages/preferences, normalized multi-provider chat, typed tool dispatch, scoped workspace operations, exact-action approvals, durable tasks, local cost controls/usage dashboard, and isolated project workspaces. Live provider/billing and manual browser/device/accessibility review remain unverified.
 **Base path:** `/api/v1`
 **Updated:** 2026-12-20.
 
-All endpoints return JSON except the chat stream (`text/event-stream`) and `DELETE` (`204 No Content`). The dev API binds to loopback and accepts only configured HTTP loopback CORS origins. This is not an authenticated remote API. UUID path parameters and Pydantic bodies are validated. Database error details and submitted validation values are not returned to clients.
+Endpoints return JSON except the chat stream (`text/event-stream`), project ZIP export (`application/zip`), and `DELETE` (`204 No Content`). The dev API binds to loopback and accepts only configured HTTP loopback CORS origins. This is not an authenticated remote API. UUID path parameters and Pydantic bodies are validated. Database error details and submitted validation values are not returned to clients.
 
 ## Health
 
@@ -157,4 +157,21 @@ The backend exposes no general-purpose tool execution endpoint. Model function r
 
 `POST /api/v1/tool-approvals/{approval_id}/decision` accepts `{ "decision": "approve"|"reject" }`. A valid UUID approval ID must refer to an unexpired pending request; approval is persisted, atomically consumed once, and bound to the exact tool name and canonical validated arguments hash. Default lifetime is 300 seconds, configurable by `JARVIS_TOOL_APPROVAL_TTL_SECONDS` (30–1800). The endpoint records a decision only; the active chat stream performs any authorized execution. SQLite stores minimal approval metadata and audit digests/status/sanitized summaries, never raw arguments, file contents, or tool outputs.
 
-Project listing currently reports unavailable with an empty project list because the project catalog is a later phase; no entries are fabricated. Workspaces are administrator-configured directories, not project/workspace CRUD. The chat stream is not a durable task/event log; resumable/background execution, request IDs, and project lifecycle endpoints are not implemented.
+The managed project catalog is distinct from administrator-approved workspace roots. Project APIs accept a project UUID and a constrained project-relative text path; clients never provide a storage root or absolute filesystem path. The chat stream remains separate from durable task state.
+
+## Project workspaces (Phase 08)
+
+- `GET /projects` → `{items: [...]}` project metadata catalog.
+- `POST /projects` with `{name, description?}` → create a project with fresh UUID and isolated directory; `201`.
+- `GET /projects/{project_id}` → metadata only.
+- `GET /projects/{project_id}/tree` → metadata, nested eligible file tree, file sizes/large-file warnings, and `max_file_bytes`.
+- `GET /projects/{project_id}/files?path=source/main.py` → UTF-8 text content and byte count.
+- `PUT /projects/{project_id}/files?path=source/main.py` with `{content}` → create or atomically update an eligible file; `200`.
+- `GET /projects/{project_id}/search?q=needle&limit=50` → project-relative paths and matching line numbers; query 1–120 chars, result cap 100.
+- `POST /projects/{project_id}/compare?path=...` with `{content}` → unified diff between submitted text and saved file.
+- `GET /projects/{project_id}/snapshots` and `POST /projects/{project_id}/snapshots` with `{label?}` → list/create a snapshot.
+- `POST /projects/{project_id}/snapshots/{snapshot_id}/restore` → integrity-check and restore, first retaining current eligible content as rollback snapshot.
+- `GET /projects/{project_id}/export` → ZIP attachment containing eligible selected-project source/tests/documentation and `project_summary.md`; excludes `project.json`, snapshots, artifacts, hidden/secret-like files, and oversized files.
+- `POST /projects/import?name=...&description=...` with raw `application/zip` body → validate and import into a fresh isolated project; does not honor imported project metadata/IDs.
+
+Project files are limited to conservative UTF-8 text suffixes under `source/`, `tests/`, and `documentation/` plus the summary. Hidden names, common sensitive filenames/suffixes, symlinks, traversal, absolute paths, unsupported types, and credential-like content are rejected. Per-file size is configured by `JARVIS_PROJECT_MAX_FILE_BYTES` (default 262144, valid 1024–10485760); compressed request and expanded total archive limit use `JARVIS_PROJECT_MAX_ARCHIVE_BYTES` (default 25000000, valid 10240–100000000); imports allow at most 2000 entries; exports cap eligible files at 2000 and bound aggregate expanded content. Oversized files appear in the tree with `too_large: true` and reads/writes return `413 file_too_large`; they are omitted from search/snapshots/exports. Other stable errors include `project_not_found`, `file_not_found`, `invalid_path`, `file_not_allowed`, `invalid_archive`, `unsafe_archive`, `archive_too_large`, and `secret_detected`.
