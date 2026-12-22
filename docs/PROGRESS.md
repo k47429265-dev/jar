@@ -2,7 +2,9 @@
 
 **Last updated:** 2026-12-20 (UTC)
 **Branch:** `arena/fe383269-jar`
-**Current phase:** Phase 08 — Project Workspaces and File Management, locally implemented and acceptance-tested. Manual browser/device/accessibility QA remains outstanding. Wait for explicit approval before Phase 09.
+**Current phase:** Phase 09 — AI Software Development Engine, complete within the documented automated/local acceptance scope.
+**Phase 08:** Complete within its documented local acceptance boundary; manual browser/device/accessibility QA remains outstanding.
+**Next phase:** Phase 10 — Isolated cloud execution and preview; gated on explicit user approval.
 
 ## Prior phase verification
 
@@ -34,10 +36,26 @@ Phase 07 — Cost Management and Multi-Model Routing — is locally complete wit
 - Oversized files are visible but skipped by editor, search, snapshot content capture and ZIP export. Restore preserves oversized files that were not snapshotted.
 - No delete/rename lifecycle, code execution, sandbox, external synchronization or unrestricted file access was added.
 
+## Phase 09 — AI Software Development Engine
+
+### Delivered
+
+- Provider-backed structured requirements analysis and starter selection among responsive portfolio, task-management application, Python CLI, basic FastAPI service, or custom. The validated plan contains a summary, architecture, acceptance checklist, and safe project-relative file manifest.
+- Bounded existing-file context selection and project-specific saved instructions. Context paths are validated and size-bounded before loading.
+- Structured source generation in groups of at most four/64,000 bytes, with 48,000-byte total selected context, output/path/type/size validation, common credential/private-key screening, enforced dependency/README/environment-example requirements, and explicit `not_executed` / `not_verified` statuses.
+- New proposal/apply endpoints and UI. Generated proposals are preview-only; a separate explicit user approval applies only listed files and uses SHA-256 base-content checks to reject stale updates. Unselected existing files cannot be replaced. No generated code execution was added.
+- App lifespan cleanup fix and tests: database resources are disposed on any startup failure, without calling task-runtime shutdown against a database whose initialization did not complete.
+
+### Final local validation
+
+- Backend: **100 passing tests**, Ruff checks and formatting passing.
+- Frontend: **19 passing Vitest tests**; TypeScript typecheck and production build passing.
+- `git diff --check` passed. No live/paid provider call or generated-code execution was performed. Manual browser/device/accessibility QA and live provider output quality remain unverified; see `PHASE_09_COMPLETION_REPORT.md`.
+
 ## Prior phases
 
 Phases 00–06 are complete within their documented scope. Phase 07 remains locally complete with its external-provider limitations. Individual reports are linked from `CURRENT_PHASE.md` and the roadmap.
 
 ## Phase boundary
 
-Phase 08 local acceptance work is complete. Do not begin Phase 09 until the user explicitly approves.
+Phase 09 is complete within its documented local acceptance scope; do not begin Phase 10 until the user explicitly approves after reviewing `PHASE_09_COMPLETION_REPORT.md`.

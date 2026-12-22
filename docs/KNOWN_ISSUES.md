@@ -21,4 +21,6 @@
 
 17. **Phase 08 project limitations.** Manual browser/assistive-technology/target-device QA remains outstanding. The editor is a basic monospaced UTF-8 editor without language tooling or external-edit conflict detection. Files above the configured limit are omitted from search, snapshots and exports; project data/snapshots are plaintext, credential filtering is heuristic, and there is no project delete/rename, retention quota or encryption. See `PHASE_08_COMPLETION_REPORT.md`.
 
-Resolve each item only in the relevant approved phase. Do not silently convert unknowns into assumptions. Phase 08 is locally acceptance-tested; wait for explicit approval before Phase 09.
+18. **Phase 09 live/interactive QA limitations.** Fake-provider tests validate all four structured template families, grouped output, paths, README/dependency/environment checks, screening, preview-only behavior, explicit apply and stale-base protection. Live model quality/schema compatibility has not been tested; no generated code has been run. The UI shows a stage checklist but generation does not stream intermediate provider progress. Proposal drafts are browser-held and cannot resume after refresh. Manual visual/accessibility/device QA remains outstanding.
+
+Resolve each item only in the relevant approved phase. Do not silently convert unknowns into assumptions. Phase 09 local acceptance is complete; do not begin Phase 10 until explicit approval after its completion report.

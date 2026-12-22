@@ -2,7 +2,22 @@
 
 **Updated:** 2026-12-20. Results below are from the Arena Debian 12 container (Python 3.11.2, Node 22.22.3/npm 10.9.8), not the user's laptop. Provider behavior was tested only through fakes; no live API calls were made.
 
-## Phase 08 current validation
+## Phase 09 final local validation
+
+| Command / check | Actual result |
+|---|---|
+| Backend `.venv/bin/ruff check app tests` | Passed |
+| Backend `.venv/bin/ruff format --check app tests` | Passed |
+| Backend `.venv/bin/python -m pytest` | **100 passed**, including all four demo-template manifests and starter implementations, grouped planning/generation, invalid/unsafe manifest rejection, unselected-file preservation, credential-like output rejection, API preview/apply flow, instruction persistence, stale-base rejection, environment-example placeholders, and startup cleanup regression coverage |
+| Frontend `npm test -- --reporter=dot` | **19 passed** across 7 files, including proposal review and explicit apply UI |
+| Frontend `npm run typecheck` | Passed |
+| Frontend `npm run build` | Passed; project studio remains a separate lazy-loaded chunk |
+| `git diff --check` | Passed after final code and documentation edits |
+| Live provider request / generated-code execution | Not performed; no code has been run |
+
+This closes the automated/local Phase 09 acceptance scope. Fake-provider fixtures cover the four starter families; they do not verify live model behavior or every generated implementation. No paid/live provider request was authorized or performed. Manual browser/device/accessibility QA remains outstanding.
+
+## Phase 08 final validation (prior phase)
 
 | Command / check | Actual result |
 |---|---|
@@ -127,4 +142,4 @@ Python 3.14.11 acquisition via uv previously failed because the runner did not t
 
 - **04, 06, 07 and 08:** implementation checks are recorded above; perform manual target-browser/device and assistive-technology verification before a broader release. Phase 07 live provider/billing and Phase 08 project UI/device/accessibility limitations remain documented.
 - **08–11:** Workspace/ZIP boundaries, snapshots/restore/export; actual isolated builds/tests with bounded logs; never claim unexecuted code works.
-- **09–20:** software generation/execution safety, memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows. Do not begin Phase 09 before explicit approval.
+- **10–20:** Sandbox execution/evidence (separately authorized), memory/privacy/delete/retrieval, citations, voice permissions, artifact validity, desktop authorization, scheduling idempotence, sandbox cleanup, backup restore and end-to-end workflows. Do not begin Phase 10 before explicit approval.

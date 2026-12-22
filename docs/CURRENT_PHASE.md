@@ -1,9 +1,25 @@
 # Current phase
 
 **As of:** 2026-12-20 (UTC)
-**Current phase:** Phase 08 — Project Workspaces and File Management
-**Status:** Locally implemented and acceptance-tested. Manual browser, visual, accessibility, and target-device QA remain unrun.
-**Next phase:** Phase 09 — Real Software Generation and Modification; not started. Wait for explicit user approval.
+**Current phase:** Phase 09 — AI Software Development Engine
+**Status:** Complete within the documented automated/local acceptance scope. Live provider output and manual browser/device/accessibility QA remain unverified; see the completion report.
+**Previous phase:** Phase 08 is complete within its documented local acceptance scope; manual browser, visual, accessibility, and target-device QA remain unrun.
+
+## Phase 09 delivered
+
+- Added a provider-backed structured requirements planner that selects among portfolio, task-manager, Python CLI, FastAPI, or custom templates; returns architecture, an acceptance checklist, and a validated manifest limited to managed project paths.
+- Source files are generated in groups of at most four and 64,000 UTF-8 bytes, with strict structured output validation, 48,000-byte selected context cap, path validation, credential screening, and project-only context selection. Plans require a README and template-appropriate dependency manifest; environment examples are required when declared by the plan. Provider calls use the existing metered provider registry; no live/paid model call has been made.
+- Added preview-first propose/apply APIs. Proposals do not write files. Applying requires an explicit UI action and base SHA-256 match, validates every target before writing, and updates only the approved manifest files. Output explicitly reports `not_executed` and `not_verified`; JARVIS does not execute generated code.
+- Added persisted project-level instructions, a project workflow UI, context selection, architecture/checklist and before/after code review, and explicit apply confirmation.
+- Added startup-failure cleanup coverage for the prior app lifecycle edge: always dispose the database engine, but only call task-runtime shutdown after migrations/catalog setup completed.
+
+## Phase 09 validation and limitations
+
+- Backend: **100 pytest tests passed**, Ruff lint and formatting passed. Frontend: **19 Vitest tests passed**, TypeScript typecheck and production build passed. `git diff --check` passed after final edits.
+- Fake-provider acceptance fixtures exercise all four demonstration template families, concrete starter implementations, and startup/dependency/environment manifest checks. API/UI tests cover preview-before-write, explicit approval, stale-file conflicts, project instructions and unselected-file preservation. These do not prove a live model will always produce high-quality implementations.
+- No live provider request or generated-code execution was performed. Actual provider schema compatibility, generated application quality and real usage costs remain unverified. Manual visual/accessibility/target-browser/device QA remains outstanding.
+- Proposal state is held in browser memory and will be lost on refresh. Generation uses bounded groups/context but does not stream intermediate provider progress. An OS-level write failure during the sequential approved-file apply could leave a partially applied subset after prevalidation.
+- Phase 09 is complete within this documented automated/local acceptance scope. Do not begin Phase 10 until the user approves after reviewing the detailed Phase 09 completion report.
 
 ## Prior-phase verification
 
@@ -35,6 +51,6 @@ Phase 07 is complete within the documented local boundary. Its provider/model ro
 - No project delete/rename, archive encryption, generated-code execution, external workspace synchronization, sandbox, or broad filesystem access is added. Those are outside Phase 08.
 - Phase 08 API has no user authentication; retain the same-device loopback boundary. Windows-specific local filesystem behavior and race-hardening outside tested POSIX paths have not been manually verified.
 
-**Phase boundary:** Phase 08 is complete within the implemented and locally testable scope. Stop here and wait for explicit approval before Phase 09.
+**Phase boundary:** Phase 09 is complete within the documented local acceptance scope. Stop here and wait for explicit user approval before Phase 10.
 
-See [`PHASE_08_ARCHITECTURE_REVIEW.md`](PHASE_08_ARCHITECTURE_REVIEW.md), [`PHASE_08_COMPLETION_REPORT.md`](PHASE_08_COMPLETION_REPORT.md), [`DECISIONS.md`](DECISIONS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`API_REFERENCE.md`](API_REFERENCE.md), [`SECURITY.md`](SECURITY.md), [`TESTING.md`](TESTING.md), [`PROGRESS.md`](PROGRESS.md), and [`ROADMAP.md`](ROADMAP.md).
+See [`PHASE_08_ARCHITECTURE_REVIEW.md`](PHASE_08_ARCHITECTURE_REVIEW.md), [`PHASE_08_COMPLETION_REPORT.md`](PHASE_08_COMPLETION_REPORT.md), [`PHASE_09_ARCHITECTURE_REVIEW.md`](PHASE_09_ARCHITECTURE_REVIEW.md), [`PHASE_09_COMPLETION_REPORT.md`](PHASE_09_COMPLETION_REPORT.md), [`DECISIONS.md`](DECISIONS.md), [`ARCHITECTURE.md`](ARCHITECTURE.md), [`API_REFERENCE.md`](API_REFERENCE.md), [`SECURITY.md`](SECURITY.md), [`TESTING.md`](TESTING.md), [`PROGRESS.md`](PROGRESS.md), and [`ROADMAP.md`](ROADMAP.md).
