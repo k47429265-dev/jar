@@ -25,6 +25,7 @@ from app.chat import (
 from app.config import Settings
 from app.costs import UsageScope, budget_snapshot, list_model_choices
 from app.models import ToolApproval, UsagePolicy
+from app.projects import ProjectService
 from app.provider_runtime import ProviderRegistry
 from app.schemas import (
     ChatConfigurationRead,
@@ -168,7 +169,11 @@ def stream_chat(
             "Set positive daily, monthly, and per-task USD limits before provider use.",
         )
     registry = create_tool_registry(settings.enabled_tools)
-    context = ToolContext(tuple(settings.approved_workspaces), ProjectCatalog())
+    project_rows = ProjectService(settings).list_projects()
+    catalog = ProjectCatalog(
+        tuple({key: str(value) for key, value in project.items()} for project in project_rows)
+    )
+    context = ToolContext(tuple(settings.approved_workspaces), catalog)
     provider_tools = [
         {
             "type": "function",

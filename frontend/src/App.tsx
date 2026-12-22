@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
-import { Activity, Command, Gauge, MessageSquareText, PanelLeftClose, PanelLeftOpen, Settings, Sparkles } from "lucide-react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Activity, Command, FolderKanban, Gauge, MessageSquareText, PanelLeftClose, PanelLeftOpen, Settings, Sparkles } from "lucide-react";
 
 import { ConversationWorkspace } from "./components/ConversationWorkspace";
 import { UsageDashboard } from "./components/UsageDashboard";
+
+const ProjectWorkspace = lazy(() => import("./components/ProjectWorkspace").then((module) => ({ default: module.ProjectWorkspace })));
 
 type ApiState = "checking" | "online" | "offline";
 type Theme = "system" | "light" | "dark";
@@ -27,6 +29,7 @@ export function App() {
   const [lowResource, setLowResource] = useState(() => storedBoolean("jarvis-low-resource", false));
   const [theme, setTheme] = useState<Theme>("system");
   const [activeSection, setActiveSection] = useState("overview");
+  const [projectsVisited, setProjectsVisited] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -70,8 +73,9 @@ export function App() {
 
   function navigate(section: string): void {
     setActiveSection(section);
-    const target = section === "overview" ? "overview" : section === "usage" ? "usage-dashboard" : "conversations";
-    document.getElementById(target)?.scrollIntoView({ behavior: lowResource ? "instant" : "smooth", block: "start" });
+    if (section === "projects") setProjectsVisited(true);
+    const target = section === "overview" ? "overview" : section === "usage" ? "usage-dashboard" : section === "projects" ? "projects" : "conversations";
+    window.requestAnimationFrame(() => document.getElementById(target)?.scrollIntoView?.({ behavior: lowResource ? "instant" : "smooth", block: "start" }));
     if (section === "settings") document.getElementById("appearance-setting")?.focus({ preventScroll: true });
   }
 
@@ -89,6 +93,9 @@ export function App() {
           </button>
           <button aria-current={activeSection === "conversations" ? "page" : undefined} className={`nav-item${activeSection === "conversations" ? " is-active" : ""}`} onClick={() => navigate("conversations")} type="button" title="Conversations">
             <MessageSquareText aria-hidden="true" size={17} /><span>Conversations</span>
+          </button>
+          <button aria-current={activeSection === "projects" ? "page" : undefined} className={`nav-item${activeSection === "projects" ? " is-active" : ""}`} onClick={() => navigate("projects")} type="button" title="Project workspaces">
+            <FolderKanban aria-hidden="true" size={17} /><span>Projects</span>
           </button>
           <button aria-current={activeSection === "usage" ? "page" : undefined} className={`nav-item${activeSection === "usage" ? " is-active" : ""}`} onClick={() => navigate("usage")} type="button" title="Usage and budgets">
             <Gauge aria-hidden="true" size={17} /><span>Usage & budgets</span>
@@ -114,21 +121,24 @@ export function App() {
 
       <main className="app-main" id="main-content" tabIndex={-1}>
         <header className="topbar">
-          <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeSection === "overview" ? "Overview" : activeSection === "settings" ? "Settings" : activeSection === "usage" ? "Usage & budgets" : "Conversations"}</strong></div>
-          <div className="topbar-actions"><span className="phase-label">PHASE 07 · COST CONTROL</span><span className="keyboard-hint"><Command aria-hidden="true" size={13} /> + ⇧ N</span><button className="mobile-low-resource" aria-pressed={lowResource} onClick={() => setLowResource((value) => !value)} type="button"><Gauge aria-hidden="true" size={15} /><span>Low-resource</span></button></div>
+          <div className="breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{activeSection === "overview" ? "Overview" : activeSection === "settings" ? "Settings" : activeSection === "usage" ? "Usage & budgets" : activeSection === "projects" ? "Projects" : "Conversations"}</strong></div>
+          <div className="topbar-actions"><span className="phase-label">PHASE 08 · PROJECT WORKSPACES</span><span className="keyboard-hint"><Command aria-hidden="true" size={13} /> + ⇧ N</span><button className="mobile-low-resource" aria-pressed={lowResource} onClick={() => setLowResource((value) => !value)} type="button"><Gauge aria-hidden="true" size={15} /><span>Low-resource</span></button></div>
         </header>
         <div className="content-column">
           <section className="welcome" id="overview" aria-labelledby="welcome-title">
             <p className="eyebrow"><Sparkles aria-hidden="true" size={13} /> YOUR PRIVATE WORKSPACE</p>
             <h1 id="welcome-title">A thoughtful assistant, kept in your control.</h1>
-            <p className="welcome-copy">Use privacy-gated model routing with explicit local spend limits. Conversations and the usage ledger stay in the local JARVIS database.</p>
+            <p className="welcome-copy">Use privacy-gated model routing with explicit local spend limits. Conversations and usage stay in the local JARVIS database; project files stay in managed app storage.</p>
           </section>
           <section className="status-card" aria-labelledby="service-title">
             <div className="status-card-copy"><p className="eyebrow">SYSTEM CHECK</p><h2 id="service-title">Local API</h2><p className="service-detail">Connection to the versioned health endpoint</p></div>
             <div className="status-action"><p className={`connection-state connection-state--${apiState}`} role="status"><span className="status-dot" aria-hidden="true" />{apiState === "checking" ? "Checking service…" : apiState === "online" ? "Connected" : "Not connected"}</p>{apiState === "offline" && <button className="retry-button" onClick={() => setAttempt((value) => value + 1)} type="button">Retry connection</button>}</div>
           </section>
-          <div id="conversations" className="workspace-anchor"><ConversationWorkspace onThemeChange={setTheme} /></div>
-          <UsageDashboard />
+          {projectsVisited && <div id="projects" hidden={activeSection !== "projects"}><Suspense fallback={<p role="status">Loading project workspace…</p>}><ProjectWorkspace /></Suspense></div>}
+          {activeSection !== "projects" && <>
+            <div id="conversations" className="workspace-anchor"><ConversationWorkspace onThemeChange={setTheme} /></div>
+            <UsageDashboard />
+          </>}
           <footer className="footer-note"><span className="footer-indicator" aria-hidden="true" /><span>Local development · Provider credentials remain on the backend</span><span className="footer-shortcuts">⌘/Ctrl + Shift + N · New conversation&nbsp;&nbsp; | &nbsp;&nbsp;⌘/Ctrl + Shift + L · Focus chat</span></footer>
         </div>
       </main>

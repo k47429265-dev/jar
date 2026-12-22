@@ -118,15 +118,13 @@ class ProjectListing:
 
 
 class ProjectCatalog:
-    """Interface for project metadata, intentionally unavailable before Phase 08."""
+    """Project metadata supplied by the trusted application workspace service."""
+
+    def __init__(self, projects: Sequence[Mapping[str, str]] = ()) -> None:
+        self._projects = tuple(dict(project) for project in projects)
 
     def list_projects(self) -> ProjectListing:
-        return ProjectListing(
-            available=False,
-            message=(
-                "Project listing is unavailable: the project workspace catalog is a later phase."
-            ),
-        )
+        return ProjectListing(available=True, projects=self._projects)
 
 
 @dataclass(frozen=True)
@@ -742,7 +740,7 @@ def create_tool_registry(enabled_names: Sequence[str] | None = None) -> ToolRegi
         ToolDefinition(
             name="project_list",
             description=(
-                "List projects from the configured catalog, if that later-phase catalog exists."
+                "List managed local project identifiers and names from the application catalog."
             ),
             input_model=_empty_schema("ProjectListInput"),
             output_model=ProjectListOutput,
@@ -750,7 +748,7 @@ def create_tool_registry(enabled_names: Sequence[str] | None = None) -> ToolRegi
             permission_requirements=(),
             timeout_seconds=2.0,
             handler=_project_list,
-            summarize=_summary_fixed("Check the project catalog availability."),
+            summarize=_summary_fixed("List managed projects from the local catalog."),
         )
     )
     registry.register(

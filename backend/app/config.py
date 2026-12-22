@@ -83,6 +83,8 @@ class Settings(BaseSettings):
     approved_workspaces: list[ApprovedWorkspace] = Field(default_factory=list)
     enabled_tools: list[str] = Field(default_factory=lambda: list(_DEFAULT_TOOLS))
     tool_approval_ttl_seconds: int = Field(default=300, ge=30, le=1800)
+    project_max_file_bytes: int = Field(default=262_144, ge=1_024, le=10_485_760)
+    project_max_archive_bytes: int = Field(default=25_000_000, ge=10_240, le=100_000_000)
 
     @property
     def database_path(self) -> Path:

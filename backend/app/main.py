@@ -20,6 +20,7 @@ from app.config import Settings
 from app.costs import ensure_cost_catalog
 from app.database import Database
 from app.logging_config import configure_logging
+from app.project_api import router as project_router
 from app.schemas import HealthResponse
 from app.services import (
     ConversationNotFoundError,
@@ -74,7 +75,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         CORSMiddleware,
         allow_origins=app_settings.allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Content-Type"],
     )
 
@@ -90,6 +91,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     application.include_router(chat_router)
     application.include_router(task_router)
     application.include_router(usage_router)
+    application.include_router(project_router)
 
     @application.exception_handler(ProviderFailure)
     async def provider_failure(_: Request, exc: ProviderFailure) -> JSONResponse:

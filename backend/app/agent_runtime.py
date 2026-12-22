@@ -28,6 +28,7 @@ from app.models import (
     TaskStepDependency,
     ToolApproval,
 )
+from app.projects import ProjectService
 from app.provider_runtime import ProviderRegistry
 from app.schemas import contains_credential_like_value
 from app.tool_permissions import ApprovalService, record_tool_outcome
@@ -959,7 +960,11 @@ class AgentRuntime:
                 task_id, TaskState.RUNNING, operation="Executing the approved registry-backed plan"
             )
         registry = self.registry_factory(self.settings)
-        context = ToolContext(tuple(self.settings.approved_workspaces), ProjectCatalog())
+        project_rows = ProjectService(self.settings).list_projects()
+        catalog = ProjectCatalog(
+            tuple({key: str(value) for key, value in project.items()} for project in project_rows)
+        )
+        context = ToolContext(tuple(self.settings.approved_workspaces), catalog)
         session = self._session()
         try:
             steps = list(
