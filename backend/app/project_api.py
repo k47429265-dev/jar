@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from typing import Annotated
 from uuid import uuid4
 
@@ -10,7 +12,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.chat import ProviderFailure
 from app.costs import UsageScope
+from app.project_debugging import (
+    DebuggingError,
+    classify_failure,
+    generate_repair_proposal,
+    rank_relevant_paths,
+    select_relevant_files,
+)
 from app.project_development import DevelopmentError, generate_project_proposal
+from app.project_execution import ExecutionError, ExecutionService
 from app.projects import ProjectError, ProjectService
 from app.provider_runtime import ProviderRegistry
 
@@ -68,6 +78,25 @@ class ApplyGeneratedFiles(BaseModel):
     files: list[GeneratedFileChange] = Field(min_length=1, max_length=20)
 
 
+class DebugRepairRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    execution_id: str = Field(min_length=1, max_length=80)
+    model_id: str = Field(default="auto", min_length=1, max_length=180)
+
+
+class ApplyDebugRepair(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    attempt_id: str = Field(min_length=1, max_length=80)
+    approved: bool
+    files: list[GeneratedFileChange] = Field(min_length=1, max_length=5)
+
+
+class RecordDebugValidation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    attempt_id: str = Field(min_length=1, max_length=80)
+    execution_id: str = Field(min_length=1, max_length=80)
+
+
 def _service(request: Request) -> ProjectService:
     try:
         return ProjectService(request.app.state.settings)
@@ -85,6 +114,40 @@ def _call(operation):
         raise HTTPException(
             status_code=error.status_code, detail={"code": error.code, "message": error.message}
         ) from None
+
+
+def _execution_service(request: Request) -> ExecutionService:
+    service = request.app.state.project_execution_service
+    if not isinstance(service, ExecutionService):
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "execution_unavailable", "message": "Execution status is unavailable."},
+        )
+    return service
+
+
+def _project_file_sizes(entries: list[dict[str, object]]) -> dict[str, int]:
+    found: dict[str, int] = {}
+    for entry in entries:
+        if entry.get("type") == "file" and isinstance(entry.get("path"), str):
+            found[str(entry["path"])] = int(entry.get("size_bytes", 0))
+        elif entry.get("type") == "directory" and isinstance(entry.get("children"), list):
+            found.update(_project_file_sizes(entry["children"]))
+    return found
+
+
+def _execution_failure(error: ExecutionError) -> HTTPException:
+    return HTTPException(
+        status_code=error.status_code,
+        detail={"code": error.code, "message": error.message},
+    )
+
+
+def _debug_failure(error: DebuggingError | ProjectError) -> HTTPException:
+    return HTTPException(
+        status_code=error.status_code,
+        detail={"code": error.code, "message": error.message},
+    )
 
 
 @router.get("")
@@ -285,6 +348,279 @@ def apply_project_changes(
         "execution_status": "not_executed",
         "verification_status": "not_verified",
     }
+
+
+@router.post("/{project_id}/debug/propose")
+async def propose_debug_repair(
+    project_id: str, payload: DebugRepairRequest, request: Request
+) -> dict[str, object]:
+    """Use failed sandbox evidence to produce a bounded, non-applied source patch."""
+    projects = _service(request)
+    executor = _execution_service(request)
+    try:
+        execution = await executor.get(payload.execution_id)
+    except ExecutionError as error:
+        raise _execution_failure(error) from None
+    if execution.project_id != project_id:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "execution_not_found", "message": "The execution was not found."},
+        )
+    if execution.operation not in {"build", "test"} or execution.status != "failed":
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "execution_not_repairable",
+                "message": "Only failed build/test runs can start a repair attempt.",
+            },
+        )
+    try:
+        failure = classify_failure(execution.operation, execution.logs, execution.error)
+        failure["operation"] = execution.operation
+        failure["runtime"] = execution.runtime
+        tree = projects.tree(project_id)
+        sizes = _project_file_sizes(tree["entries"])
+        ranked_paths, _ = rank_relevant_paths(list(sizes), failure["diagnostic"])
+        context: dict[str, str] = {}
+        for path in ranked_paths:
+            if sizes[path] > 8_000:
+                continue
+            try:
+                context[path] = projects.read_file(project_id, path)["content"]
+            except ProjectError:
+                continue
+        selected_paths, repairable_paths = select_relevant_files(context, failure["diagnostic"])
+        context = {path: context[path] for path in selected_paths}
+    except (DebuggingError, ProjectError) as error:
+        raise _debug_failure(error) from None
+
+    expected_checks = [execution.operation]
+    if execution.operation == "build":
+        if execution.runtime == "python":
+            has_test_files = (
+                any(path.startswith("tests/") for path in sizes)
+                and "source/requirements.txt" in sizes
+            )
+        else:
+            has_test_files = False
+            if (
+                "source/package.json" in sizes
+                and "source/package-lock.json" in sizes
+                and sizes["source/package.json"] <= 8_000
+            ):
+                try:
+                    package_json = json.loads(
+                        projects.read_file(project_id, "source/package.json")["content"]
+                    )
+                    has_test_files = (
+                        isinstance(package_json, dict)
+                        and isinstance(package_json.get("scripts"), dict)
+                        and isinstance(package_json["scripts"].get("test"), str)
+                        and bool(package_json["scripts"]["test"].strip())
+                    )
+                except (ProjectError, json.JSONDecodeError):
+                    has_test_files = False
+        if has_test_files:
+            expected_checks.append("test")
+
+    attempt_id = str(uuid4())
+    try:
+        projects.begin_debug_attempt(
+            project_id,
+            attempt_id=attempt_id,
+            execution_id=execution.id,
+            signature=failure["signature"],
+            category=failure["category"],
+            operation=execution.operation,
+            runtime=execution.runtime,
+            expected_checks=expected_checks,
+            max_attempts=request.app.state.settings.debug_max_attempts,
+        )
+    except ProjectError as error:
+        raise _debug_failure(error) from None
+
+    scope = UsageScope(
+        scope_id=f"project:{project_id}:debug:{attempt_id}", operation="project_debugging"
+    )
+    provider = None
+    try:
+        provider = ProviderRegistry(request.app.state.database, request.app.state.settings).create(
+            payload.model_id,
+            role="complex",
+            complexity_text=failure["diagnostic"],
+            scope=scope,
+            require_tools=True,
+        )
+        proposal = await generate_repair_proposal(
+            provider,
+            failure=failure,
+            selected_files=context,
+            repairable_paths=repairable_paths,
+            max_file_bytes=projects.max_file_bytes,
+        )
+        material = json.dumps(
+            sorted((item["path"], item["content"]) for item in proposal["files"]),
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        proposal["attempt"] = projects.register_debug_proposal(
+            project_id,
+            attempt_id=attempt_id,
+            patch_digest=hashlib.sha256(material.encode("utf-8")).hexdigest(),
+            paths=[item["path"] for item in proposal["files"]],
+        )
+        proposal["max_attempts"] = request.app.state.settings.debug_max_attempts
+        return proposal
+    except (DebuggingError, ProjectError) as error:
+        projects.fail_debug_generation(project_id, attempt_id)
+        raise _debug_failure(error) from None
+    except ProviderFailure as error:
+        projects.fail_debug_generation(project_id, attempt_id)
+        raise HTTPException(
+            status_code=502, detail={"code": error.code, "message": error.message}
+        ) from None
+    finally:
+        if provider is not None:
+            await provider.close()
+
+
+@router.get("/{project_id}/debug/history")
+def get_debug_history(project_id: str, request: Request) -> dict[str, object]:
+    return {
+        "items": _call(lambda: _service(request).debug_history(project_id)),
+        "max_attempts": request.app.state.settings.debug_max_attempts,
+    }
+
+
+@router.post("/{project_id}/debug/apply")
+def apply_debug_repair(
+    project_id: str, payload: ApplyDebugRepair, request: Request
+) -> dict[str, object]:
+    if not payload.approved:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "approval_required",
+                "message": "Explicit approval is required before applying a repair.",
+            },
+        )
+    changes = [item.model_dump(exclude_none=True) for item in payload.files]
+    return _call(
+        lambda: _service(request).apply_debug_repair(
+            project_id, attempt_id=payload.attempt_id, changes=changes
+        )
+    )
+
+
+@router.post("/{project_id}/debug/validate")
+async def record_debug_validation(
+    project_id: str, payload: RecordDebugValidation, request: Request
+) -> dict[str, object]:
+    projects = _service(request)
+    executor = _execution_service(request)
+    try:
+        execution = await executor.get(payload.execution_id)
+    except ExecutionError as error:
+        raise _execution_failure(error) from None
+    if execution.project_id != project_id:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "execution_not_found", "message": "The execution was not found."},
+        )
+    if execution.status not in {"cleaned", "failed", "cleanup_failed"}:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "validation_incomplete",
+                "message": "Wait for a completed build/test run before recording validation.",
+            },
+        )
+    if execution.operation not in {"build", "test"}:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "validation_operation_invalid",
+                "message": "Only build/test results can validate a repair.",
+            },
+        )
+    history = _call(lambda: projects.debug_history(project_id))
+    attempt = next((item for item in history if item.get("attempt_id") == payload.attempt_id), None)
+    if attempt is None or attempt.get("status") not in {
+        "applied",
+        "validated",
+        "validation_failed",
+    }:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "debug_attempt_not_active",
+                "message": "No applied repair is awaiting validation.",
+            },
+        )
+    if execution.runtime != attempt.get("runtime", execution.runtime):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "validation_runtime_mismatch",
+                "message": "Use the same runtime as the failed run.",
+            },
+        )
+    if execution.id == attempt.get("execution_id") or execution.created_at <= attempt.get(
+        "applied_at", ""
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "validation_run_stale",
+                "message": "Validation must use a new run started after the repair was applied.",
+            },
+        )
+    if execution.operation not in attempt.get("expected_checks", []):
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "code": "unexpected_validation",
+                "message": "This operation is not a required validation check.",
+            },
+        )
+    old_runs = attempt.get("validation_runs", {})
+    if any(item.get("execution_id") == execution.id for item in old_runs.values()):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "validation_run_reused",
+                "message": "This execution was already recorded.",
+            },
+        )
+    passed = execution.status == "cleaned" and execution.exit_code == 0
+    validation_signature = None
+    failure_summary = None
+    if not passed and execution.status == "failed":
+        try:
+            validation_failure = classify_failure(
+                execution.operation, execution.logs, execution.error
+            )
+            validation_signature = validation_failure["signature"]
+            failure_summary = validation_failure["summary"]
+        except DebuggingError:
+            pass
+    try:
+        result = projects.record_debug_validation(
+            project_id,
+            attempt_id=payload.attempt_id,
+            operation=execution.operation,
+            execution_id=execution.id,
+            passed=passed,
+            signature=validation_signature,
+        )
+    except ProjectError as error:
+        raise _debug_failure(error) from None
+    result["failure_summary"] = failure_summary
+    result["execution_status"] = "executed"
+    result["verification_status"] = (
+        "verified" if result["all_checks_passed"] else "failed" if not passed else "incomplete"
+    )
+    return result
 
 
 @router.get("/{project_id}/export")

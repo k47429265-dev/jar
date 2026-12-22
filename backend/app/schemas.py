@@ -132,6 +132,8 @@ class ChatRequest(BaseModel):
 
     content: str = Field(min_length=1, max_length=20_000)
     model_id: str = Field(min_length=1, max_length=120)
+    private_mode: bool = False
+    project_id: str | None = Field(default=None, max_length=64)
 
     @field_validator("content")
     @classmethod

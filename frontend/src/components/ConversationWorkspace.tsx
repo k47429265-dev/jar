@@ -16,6 +16,7 @@ import {
 
 const MarkdownContent = lazy(() => import("./MarkdownContent"));
 const TaskInspector = lazy(() => import("./TaskInspector").then((module) => ({ default: module.TaskInspector })));
+const VoiceControls = lazy(() => import("./VoiceControls").then((module) => ({ default: module.VoiceControls })));
 const CONVERSATION_PAGE_SIZE = 20;
 const MESSAGE_PAGE_SIZE = 50;
 
@@ -36,6 +37,7 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
   const [chatLoading, setChatLoading] = useState(true);
   const [chatBusy, setChatBusy] = useState(false);
   const [streamingText, setStreamingText] = useState("");
+  const [newlyCompletedAssistantId, setNewlyCompletedAssistantId] = useState<string | null>(null);
   const [partialDraft, setPartialDraft] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
   const [toolApproval, setToolApproval] = useState<ToolApprovalRequest | null>(null);
@@ -44,6 +46,7 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
   const chatBusyRef = useRef(false);
   const [newTitle, setNewTitle] = useState("");
   const [draftMessage, setDraftMessage] = useState("");
+  const [privateMode, setPrivateMode] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
@@ -213,7 +216,11 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
 
   async function sendChatMessage(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    const content = draftMessage.trim();
+    await sendChatContent(draftMessage);
+  }
+
+  async function sendChatContent(rawContent: string): Promise<void> {
+    const content = rawContent.trim();
     if (!selectedId || !content || chatBusyRef.current || !chatConfiguration?.configured || !chatConfiguration.budget_configured) return;
     chatBusyRef.current = true;
     setChatBusy(true);
@@ -228,7 +235,7 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
     try {
       await streamChat(
         selectedId,
-        { content, model_id: selectedModel },
+        { content, model_id: selectedModel, private_mode: privateMode },
         controller.signal,
         {
           onStart: () => {
@@ -244,10 +251,12 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
               },
             ]);
             setDraftMessage("");
+            setNewlyCompletedAssistantId(null);
           },
           onDelta: (text) => setStreamingText((current) => current + text),
           onComplete: (message) => {
             setMessages((current) => [...current, message]);
+            setNewlyCompletedAssistantId(message.id);
             setStreamingText("");
             setPartialDraft(false);
             void loadConversations(0, false);
@@ -615,6 +624,20 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
                   </article>
                 )}
               </div>
+              {selectedId && <Suspense fallback={<p className="chat-state" role="status">Loading voice controls…</p>}>
+                <VoiceControls
+                  conversationId={selectedId}
+                  assistantText={streamingText || [...messages].reverse().find((message) => message.role === "assistant")?.content || ""}
+                  assistantMessageId={[...messages].reverse().find((message) => message.role === "assistant")?.id ?? null}
+                  newlyCompletedAssistantId={newlyCompletedAssistantId}
+                  disabled={chatBusy || !chatConfiguration?.configured || !chatConfiguration.budget_configured}
+                  privateMode={privateMode}
+                  onSendTranscript={(transcript) => {
+                    setDraftMessage(transcript);
+                    return sendChatContent(transcript);
+                  }}
+                />
+              </Suspense>}
               <form className="message-form" onSubmit={(event) => void sendChatMessage(event)}>
                 <label className="sr-only" htmlFor="message-content">Message JARVIS</label>
                 <textarea
@@ -627,7 +650,8 @@ export function ConversationWorkspace({ onThemeChange }: ConversationWorkspacePr
                   value={draftMessage}
                 />
                 <div className="message-form-footer">
-                  <span>{chatBusy ? "Generating a response…" : "Chat history is stored locally on this device."}</span>
+                  <label className="private-mode-toggle"><input type="checkbox" checked={privateMode} onChange={(event) => setPrivateMode(event.target.checked)} disabled={chatBusy} /> Private turn (do not save this exchange)</label>
+                  <span>{privateMode ? "This turn will not be stored or use saved memories." : chatBusy ? "Generating a response…" : "Chat history is stored locally on this device."}</span>
                   {chatBusy ? (
                     <button className="stop-button" onClick={stopGeneration} type="button">Stop generating</button>
                   ) : (

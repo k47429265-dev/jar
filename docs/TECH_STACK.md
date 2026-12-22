@@ -1,7 +1,7 @@
 # Proposed technology stack
 
 **Snapshot checked:** 2026-12-20
-**Status:** Phases 01–08 implemented using existing locked dependencies. Python 3.11.2 / Node 22.22.3 runner verified; recheck upstream releases before upgrades. Phase 07 live provider behavior and Phase 08 manual UI/device review remain unverified.
+**Status:** Phases 01–13 implemented within documented local boundaries, with E2B, pypdf, and HTTPX pinned in the backend lock. Python 3.11.2 / Node 22.22.3 runner verified; recheck upstream releases before upgrades. Live provider behavior and manual UI/device review remain unverified.
 
 ## Primary runtime matrix
 
@@ -12,7 +12,9 @@
 | API | FastAPI 0.168.3; Uvicorn 0.58.0 | Current PyPI metadata requires Python >=3.11 | Avoid optional server extras that pull in unneeded deploy services; include only what is actually used. |
 | Schemas/config | Pydantic 2.14.4; pydantic-settings 2.16.4 | Python >=3.10/3.11; FastAPI v2 guidance | Pydantic v2 only. |
 | Persistence | SQLite + SQLAlchemy 2.1.10 + Alembic 1.20.1 | Pinned and installed for Phase 02; Python >=3.11 metadata checked; SQLAlchemy SQLite dialect and Alembic migration docs reviewed | Uses built-in pysqlite, SQLAlchemy 2.x ORM, foreign-key PRAGMA per connection, bounded busy wait, and synchronous request handlers. Alembic owns schema changes. No aiosqlite or second database. FTS5 remains a later-phase runtime gate. |
+| PDF text extraction | `pypdf==6.9.2` (added Phase 12) | Pinned in `backend/pyproject.toml` / `uv.lock`; local page text extraction only | No OCR; uploaded PDFs are not retained. |
 | Provider adapter | Official OpenAI Python SDK 3.74.1 | Pinned in `backend/pyproject.toml` / `uv.lock`; AsyncOpenAI Responses stream lives behind a provider-neutral contract; tests use a deterministic fake | Configurable server-side model allowlist defaults to `gpt-6-luna`; `store: false`; 4,096 output tokens; bounded retry only before output; live key/account/request not verified. No second routing SDK. |
+| Web search provider | Tavily Search API + `httpx==0.29.0` | Direct runtime pin; provider-neutral search contract and controlled HTTP transport tests | Optional backend-only key `JARVIS_TAVILY_API_KEY`; disabled by default; basic search, bounded responses, no arbitrary source URL fetch. Live service acceptance not verified. |
 | Backend quality | pytest 9.2.0; Ruff 0.17.8; Starlette TestClient via `httpx2` 2.18.1 | Current PyPI metadata; current Starlette emits a deprecation warning for its legacy `httpx` test-client transport and directs users to `httpx2` | `httpx2` is a test-only dependency, not a provider transport. Add a type checker after comparing support and setup; strict annotations remain required. |
 | Frontend runtime | Node.js 24 LTS; npm from official Node distribution | Vite 8 and plugin React require Node ^20.19 or >=22.12; Vitest 5 supports Node 24 | Current workspace is Node 22.22.3, which meets the checked minimum but is not the target user's machine. |
 | UI / bundling | React + React DOM 19.3.1; Vite 8.4.4; `@vitejs/plugin-react` 6.3.1 | npm registry peer/engine metadata checked | Vite 8 plugin peer constraint verified. |
@@ -20,7 +22,7 @@
 | Frontend content rendering | React Markdown 10.1.0, rehype-highlight 7.0.2, highlight.js 11.13.0 | Locked in npm package lock; default Markdown renderer does not enable raw HTML | Assistant Markdown and code blocks are rendered safely with copy controls; avoid enabling raw HTML or unsafe plugins. |
 | Frontend tests | Vitest 5.1.2; Testing Library React 16.3.3; Playwright 1.66.1 (later E2E phase) | Vitest peer supports Vite 8/Node 24; Testing Library supports React 19 | Install browser binaries only when E2E tests are in scope. |
 | MCP | Official Python MCP SDK v2 line, defer to Phase 18 | Current SDK docs require Python >=3.11 and describe v2 as stable; it is a major-breaking revision | No package in foundation; re-verify protocol and SDK at integration phase. |
-| Sandbox | No commitment; E2B candidate for Phase 10 | Firecracker microVMs and usage-based billing described in official docs | Do not create an account or add SDK until user authorizes the cloud execution phase. |
+| Sandbox | E2B Python SDK `e2b==2.68.0`, behind `SandboxProvider`; Phase 10 implementation selected | Official SDK metadata requires Python >=3.11; lifecycle, filesystem, commands, network and preview docs reviewed 2026-12-20 | Adapter and lock are implemented, but disabled by default. No account/key/paid operation; actual provider terms, privacy, billing and live acceptance remain unverified. See Phase 10 report/setup. |
 
 ## Phase 04 frontend additions
 
@@ -29,9 +31,9 @@
 ## Later-phase candidates (do not install now)
 
 - Phase 08: implemented a built-in lazy-loaded monospaced editor without a new dependency. Revisit CodeMirror only if syntax-aware editing becomes a validated requirement; Monaco remains deferred pending measured bundle/memory need.
-- Phase 12: SQLite FTS5 first; no embedding provider or vector extension before measured retrieval need and approved spend.
-- Phase 14: browser push-to-talk and cloud speech adapters after current provider/privacy/pricing verification.
-- Phase 15: install only the relevant artifact libraries (python-docx, python-pptx, openpyxl, a chosen PDF library, Pillow) when document/media phase begins.
+- Phase 12: implemented a local token-overlap baseline; add FTS5, embeddings, or vector extension only if representative evaluation shows a material gap and privacy/cost review approves.
+- Phase 14: browser-native push-to-talk, on-device-by-default recognition and browser speech playback; limited support and privacy behavior documented. Backend/provider-backed speech adapters remain deferred pending fresh review and user authorization.
+- Phase 15: pinned python-docx, python-pptx, openpyxl, ReportLab, and Pillow support local renderers. Video and provider-generated audio are deferred; see the Phase 15 report.
 - Phase 16: Playwright/OS adapters only for approved, scoped operations.
 - Phase 17: scheduler only after persistence/idempotency foundations; laptop-off schedule limitation must be explicit.
 - Phase 19: evaluate Tauri against the actual target machine/WebView before packaging.

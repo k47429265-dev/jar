@@ -233,7 +233,7 @@ describe("ConversationWorkspace", () => {
       "/api/v1/conversations/conversation-2/chat",
       expect.objectContaining({
         method: "POST",
-        body: JSON.stringify({ content: "What is new?", model_id: "auto" }),
+        body: JSON.stringify({ content: "What is new?", model_id: "auto", private_mode: false }),
       }),
     );
 

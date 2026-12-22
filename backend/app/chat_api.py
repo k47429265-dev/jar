@@ -24,7 +24,8 @@ from app.chat import (
 )
 from app.config import Settings
 from app.costs import UsageScope, budget_snapshot, list_model_choices
-from app.models import ToolApproval, UsagePolicy
+from app.memory import MemoryKnowledgeService, explicit_memory_request
+from app.models import ConversationSummary, Message, ToolApproval, UsagePolicy
 from app.projects import ProjectService
 from app.provider_runtime import ProviderRegistry
 from app.schemas import (
@@ -197,12 +198,56 @@ def stream_chat(
         require_tools=bool(provider_tools),
     )
     service = _service(session)
-    # The local user turn is saved only after provider, privacy, price and budget preflight.
-    service.add_message(conversation_id, role="user", content=chat_request.content)
+    # Private turns are sent only to the selected provider and are never stored locally.
+    if not chat_request.private_mode:
+        service.add_message(conversation_id, role="user", content=chat_request.content)
     history = service.list_recent_messages(conversation_id, limit=30)
-    turns = build_bounded_context(
-        [ChatTurn(role=item.role, content=item.content) for item in history]
+    summary = (
+        None
+        if chat_request.private_mode
+        else session.get(ConversationSummary, str(conversation_id))
     )
+    selected_history = history[-12:] if summary is not None and summary.content else history
+    turns = [ChatTurn(role=item.role, content=item.content) for item in selected_history]
+    memory_saved = False
+    retrieved_sources: list[str] = []
+    if chat_request.private_mode:
+        turns.append(ChatTurn(role="user", content=chat_request.content))
+    else:
+        memory_service = MemoryKnowledgeService(session)
+        request_to_remember = explicit_memory_request(chat_request.content)
+        if request_to_remember:
+            category, remembered_text = request_to_remember
+            memory_service.create_memory(
+                category,
+                remembered_text,
+                "project" if chat_request.project_id else "user",
+                chat_request.project_id,
+            )
+            memory_saved = True
+        relevant = memory_service.retrieve_context(chat_request.content, chat_request.project_id)
+        source_hits = memory_service.search_documents(chat_request.content, "user", None, 3)
+        if chat_request.project_id:
+            source_hits += memory_service.search_documents(
+                chat_request.content, "project", chat_request.project_id, 3
+            )
+        retrieved_sources = list(
+            dict.fromkeys(f"{hit['filename']}, {hit['source_location']}" for hit in source_hits)
+        )
+        if summary is not None and summary.content:
+            turns.insert(0, ChatTurn(role="assistant", content=summary.content))
+        if relevant:
+            turns.insert(
+                0,
+                ChatTurn(
+                    role="assistant",
+                    content=(
+                        "Relevant saved context. Use only when helpful; cite document sources "
+                        "using the provided filename and location.\n" + "\n".join(relevant)
+                    ),
+                ),
+            )
+    turns = build_bounded_context(turns)
 
     async def response_events() -> AsyncIterator[bytes]:
         text_parts: list[str] = []
@@ -213,6 +258,7 @@ def stream_chat(
                     "model_id": provider.choice.qualified_id,
                     "requested_model_id": chat_request.model_id,
                     "privacy_class": provider.choice.privacy_class,
+                    "memory_saved": memory_saved,
                 },
             )
             usage = None
@@ -433,6 +479,11 @@ def stream_chat(
                     return
 
             content = "".join(text_parts).strip()
+            if content and retrieved_sources:
+                citations = "\n\nSources:\n" + "\n".join(
+                    f"- {source}" for source in retrieved_sources
+                )
+                content += citations
             if not content:
                 yield _event(
                     "error",
@@ -447,19 +498,42 @@ def stream_chat(
                 return
             persistence_session = request.app.state.database.session_factory()
             try:
-                saved = _service(persistence_session).add_assistant_response(
-                    conversation_id,
-                    content=content,
-                    model_id=provider.used_choice.qualified_id,
-                    input_tokens=usage.input_tokens if usage else None,
-                    output_tokens=usage.output_tokens if usage else None,
-                )
-            finally:
-                persistence_session.close()
-            yield _event(
-                "completed",
-                {
-                    "message": {
+                if chat_request.private_mode:
+                    from datetime import UTC, datetime
+                    from uuid import uuid4
+
+                    message_payload = {
+                        "id": str(uuid4()),
+                        "conversation_id": str(conversation_id),
+                        "role": "assistant",
+                        "content": content,
+                        "created_at": datetime.now(UTC).isoformat(),
+                        "model_id": provider.used_choice.qualified_id,
+                        "input_tokens": usage.input_tokens if usage else None,
+                        "output_tokens": usage.output_tokens if usage else None,
+                    }
+                else:
+                    saved = _service(persistence_session).add_assistant_response(
+                        conversation_id,
+                        content=content,
+                        model_id=provider.used_choice.qualified_id,
+                        input_tokens=usage.input_tokens if usage else None,
+                        output_tokens=usage.output_tokens if usage else None,
+                    )
+                    all_messages = list(
+                        persistence_session.scalars(
+                            select(Message)
+                            .where(Message.conversation_id == str(conversation_id))
+                            .order_by(Message.created_at, Message.id)
+                            .limit(500)
+                        )
+                    )
+                    if len(all_messages) > 30:
+                        MemoryKnowledgeService(persistence_session).refresh_summary(
+                            str(conversation_id),
+                            [(item.role, item.content) for item in all_messages],
+                        )
+                    message_payload = {
                         "id": str(saved.id),
                         "conversation_id": str(saved.conversation_id),
                         "role": "assistant",
@@ -468,9 +542,10 @@ def stream_chat(
                         "model_id": saved.model_id,
                         "input_tokens": saved.input_tokens,
                         "output_tokens": saved.output_tokens,
-                    },
-                },
-            )
+                    }
+            finally:
+                persistence_session.close()
+            yield _event("completed", {"message": message_payload})
         except ProviderFailure as exc:
             yield _event(
                 "error",

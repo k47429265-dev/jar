@@ -110,6 +110,124 @@ class Conversation(Base):
     )
 
 
+class CreativeArtifact(Base):
+    """Registry metadata for a generated local downloadable asset."""
+
+    __tablename__ = "creative_artifacts"
+    __table_args__ = (
+        CheckConstraint("length(sha256) = 64", name="ck_creative_artifacts_sha256"),
+        CheckConstraint("size_bytes >= 0", name="ck_creative_artifacts_size"),
+        Index("ix_creative_artifacts_created", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    filename: Mapped[str] = mapped_column(String(220), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    metadata_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class CreativeMediaJob(Base):
+    """Persisted state for one bounded local creative generation task."""
+
+    __tablename__ = "creative_media_jobs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('queued','running','succeeded','failed','canceled')",
+            name="ck_creative_media_jobs_status",
+        ),
+        CheckConstraint(
+            "progress >= 0 AND progress <= 100", name="ck_creative_media_jobs_progress"
+        ),
+        Index("ix_creative_media_jobs_created", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    progress: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    artifact_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("creative_artifacts.id", ondelete="SET NULL"), nullable=True
+    )
+    provider_metadata_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
+
+
+class MemoryEntry(Base):
+    """Explicit user-authored memory, optionally isolated to one project."""
+
+    __tablename__ = "memory_entries"
+    __table_args__ = (
+        CheckConstraint(
+            "category IN ('preference','profile','project','fact')", name="ck_memory_category"
+        ),
+        Index("ix_memory_scope_updated", "scope_type", "scope_id", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    category: Mapped[str] = mapped_column(String(24), nullable=False)
+    scope_type: Mapped[str] = mapped_column(String(16), nullable=False, default="user")
+    scope_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+class KnowledgeDocument(Base):
+    """Uploaded local document metadata; chunks are separately indexed for retrieval."""
+
+    __tablename__ = "knowledge_documents"
+    __table_args__ = (Index("ix_knowledge_scope_created", "scope_type", "scope_id", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    scope_type: Mapped[str] = mapped_column(String(16), nullable=False, default="user")
+    scope_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    chunks: Mapped[list[KnowledgeChunk]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
+    )
+
+
+class KnowledgeChunk(Base):
+    """Bounded searchable extracted text with original source location metadata."""
+
+    __tablename__ = "knowledge_chunks"
+    __table_args__ = (Index("ix_knowledge_chunks_document", "document_id", "ordinal"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    document_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("knowledge_documents.id", ondelete="CASCADE"), nullable=False
+    )
+    ordinal: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_location: Mapped[str] = mapped_column(String(240), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    document: Mapped[KnowledgeDocument] = relationship(back_populates="chunks")
+
+
+class ConversationSummary(Base):
+    """Locally generated extractive context summary, refreshed as the conversation grows."""
+
+    __tablename__ = "conversation_summaries"
+
+    conversation_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
 class ToolApproval(Base):
     """Exact-action, expiring and single-use approval for a tool call."""
 

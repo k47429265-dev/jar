@@ -138,6 +138,89 @@ def test_completed_fake_chat_uses_context_and_persists_usage(
     assert assistant["output_tokens"] == 8
 
 
+def test_explicit_remember_command_saves_a_retrievable_preference(
+    client: TestClient, database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.provider_runtime as provider_runtime
+
+    client = chat_client(client, database)
+    monkeypatch.setattr(provider_runtime, "OpenAIResponsesProvider", SuccessfulFake)
+    conversation = client.post("/api/v1/conversations", json={}).json()
+    response = client.post(
+        f"/api/v1/conversations/{conversation['id']}/chat",
+        json={
+            "content": "Please remember that I prefer short answers.",
+            "model_id": "openai:gpt-6.1-terra",
+        },
+    )
+
+    assert response.status_code == 200
+    assert '"memory_saved": true' in response.text
+    memories = client.get("/api/v1/memory?q=short").json()["items"]
+    assert len(memories) == 1
+    assert memories[0]["category"] == "preference"
+    assert memories[0]["content"] == "I prefer short answers"
+
+
+def test_chat_answers_include_retrieved_document_source_locations(
+    client: TestClient, database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.provider_runtime as provider_runtime
+
+    client = chat_client(client, database)
+    monkeypatch.setattr(provider_runtime, "OpenAIResponsesProvider", SuccessfulFake)
+    upload = client.post(
+        "/api/v1/knowledge/documents",
+        params={"filename": "schedule.md"},
+        content=b"The launch date is September 12, 2026.",
+    )
+    assert upload.status_code == 201
+    conversation = client.post("/api/v1/conversations", json={}).json()
+    response = client.post(
+        f"/api/v1/conversations/{conversation['id']}/chat",
+        json={
+            "content": "What is the launch date in September?",
+            "model_id": "openai:gpt-6.1-terra",
+        },
+    )
+    assert response.status_code == 200
+    assert "Sources:" in response.text
+    assert "schedule.md, line 1-1" in response.text
+
+
+def test_private_mode_keeps_exchange_out_of_persistent_messages(
+    client: TestClient, database, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.provider_runtime as provider_runtime
+
+    client = chat_client(client, database)
+    monkeypatch.setattr(provider_runtime, "OpenAIResponsesProvider", SuccessfulFake)
+    conversation = client.post("/api/v1/conversations", json={}).json()
+    client.post(
+        f"/api/v1/conversations/{conversation['id']}/messages",
+        json={"role": "user", "content": "Previously saved"},
+    )
+
+    response = client.post(
+        f"/api/v1/conversations/{conversation['id']}/chat",
+        json={
+            "content": "Remember that I prefer private answers.",
+            "model_id": "openai:gpt-6.1-terra",
+            "private_mode": True,
+        },
+    )
+
+    assert response.status_code == 200
+    assert [turn.content for turn in SuccessfulFake.last_turns] == [
+        "Previously saved",
+        "Remember that I prefer private answers.",
+    ]
+    assert client.get("/api/v1/memory?q=private").json()["items"] == []
+    saved = client.get(f"/api/v1/conversations/{conversation['id']}/messages").json()["items"]
+    assert [item["content"] for item in saved] == ["Previously saved"]
+    assert "Hello from JARVIS." in response.text
+
+
 def test_chat_context_uses_only_the_latest_thirty_messages(
     client: TestClient, database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
