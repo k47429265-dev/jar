@@ -24,6 +24,7 @@ _ALLOWED_SUFFIXES = frozenset(
     {
         ".txt",
         ".md",
+        ".example",
         ".json",
         ".yaml",
         ".yml",
@@ -74,6 +75,12 @@ _WINDOWS_RESERVED_NAMES = frozenset(
 _SECRET_ASSIGNMENT = re.compile(
     r"(?i)(api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=]"
 )
+_ENV_SECRET_NAME = re.compile(r"(?i)(api[_-]?key|token|secret|password|authorization)")
+_ENV_PLACEHOLDER = re.compile(
+    r"(?i)(?:your[-_][A-Za-z0-9_.-]+|<[^<>]{1,80}>|"
+    r"(?:replace|change)[-_ ]?me|example(?:[-_ ]value)?)"
+)
+_ENV_ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
 
 
 class ProjectError(Exception):
@@ -140,14 +147,48 @@ def _valid_relative_path(raw: str) -> PurePosixPath:
     return path
 
 
+def _safe_environment_example(text: str) -> str:
+    """Allow obvious placeholders for secret variables, never actual credential values."""
+    if "-----BEGIN" in text:
+        raise ProjectError(
+            "secret_detected",
+            "Files that appear to contain credentials cannot be stored or exported.",
+        )
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        match = _ENV_ASSIGNMENT.fullmatch(stripped)
+        if match is None:
+            raise ProjectError(
+                "invalid_environment_example",
+                "Environment examples must contain variable assignments or comments only.",
+            )
+        name, raw_value = match.groups()
+        value = raw_value.strip().strip("\\\"'").strip()
+        if _ENV_SECRET_NAME.search(name):
+            if value and not _ENV_PLACEHOLDER.fullmatch(value):
+                raise ProjectError(
+                    "secret_detected",
+                    "Environment examples may contain placeholders, not actual credentials.",
+                )
+        elif contains_credential_like_value(value):
+            raise ProjectError(
+                "secret_detected",
+                "Files that appear to contain credentials cannot be stored or exported.",
+            )
+    return text
+
+
 def _safe_text(path: Path, data: bytes) -> str:
-    del path
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         raise ProjectError(
             "file_not_text", "The project editor supports UTF-8 text files only.", 415
         ) from None
+    if path.name == "environment.example":
+        return _safe_environment_example(text)
     if (
         contains_credential_like_value(text)
         or _SECRET_ASSIGNMENT.search(text)
@@ -209,6 +250,7 @@ class ProjectService:
             project_id = str(UUID(stored["id"]))
             name = stored["name"]
             description = stored.get("description", "")
+            instructions = stored.get("instructions", "")
             created_at = stored["created_at"]
             updated_at = stored["updated_at"]
             if (
@@ -220,6 +262,9 @@ class ProjectService:
                 or not isinstance(description, str)
                 or len(description) > 1000
                 or contains_credential_like_value(description)
+                or not isinstance(instructions, str)
+                or len(instructions) > 4000
+                or contains_credential_like_value(instructions)
                 or not isinstance(created_at, str)
                 or not isinstance(updated_at, str)
             ):
@@ -228,6 +273,7 @@ class ProjectService:
                 "id": project_id,
                 "name": name,
                 "description": description,
+                "instructions": instructions,
                 "created_at": created_at,
                 "updated_at": updated_at,
             }
@@ -243,6 +289,7 @@ class ProjectService:
                 continue
             try:
                 metadata = self._metadata(directory)
+                metadata.pop("instructions", None)
                 projects.append(metadata)
             except ProjectError:
                 continue
@@ -268,6 +315,7 @@ class ProjectService:
             "id": project_id,
             "name": name,
             "description": description.strip(),
+            "instructions": "",
             "created_at": _utc_now(),
             "updated_at": _utc_now(),
         }
@@ -294,6 +342,21 @@ class ProjectService:
     def get(self, project_id: str) -> dict[str, Any]:
         directory = self._directory(project_id)
         return self._metadata(directory)
+
+    def set_instructions(self, project_id: str, instructions: str) -> dict[str, Any]:
+        """Save project-specific generation guidance without storing secrets."""
+        if (
+            len(instructions) > 4000
+            or contains_credential_like_value(instructions)
+            or _SECRET_ASSIGNMENT.search(instructions)
+        ):
+            raise ProjectError("invalid_instructions", "Project instructions are not accepted.")
+        directory = self._directory(project_id)
+        metadata = self._metadata(directory)
+        metadata["instructions"] = instructions.strip()
+        metadata["updated_at"] = _utc_now()
+        self._save_metadata(directory, metadata)
+        return {"instructions": metadata["instructions"], "updated_at": metadata["updated_at"]}
 
     def _resolve_file(
         self, directory: Path, raw_path: str, *, must_exist: bool = False
@@ -376,6 +439,56 @@ class ProjectService:
             "size_bytes": len(encoded),
             "updated_at": metadata["updated_at"],
         }
+
+    def apply_generated_files(
+        self, project_id: str, changes: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """Apply only explicitly approved files whose base versions still match."""
+        directory = self._directory(project_id)
+        prepared: list[tuple[str, str, str | None]] = []
+        seen: set[str] = set()
+        for change in changes:
+            path = change.get("path")
+            content = change.get("content")
+            expected_hash = change.get("base_sha256")
+            if (
+                not isinstance(path, str)
+                or not isinstance(content, str)
+                or (expected_hash is not None and not isinstance(expected_hash, str))
+            ):
+                raise ProjectError("invalid_generation", "The approved file changes are not valid.")
+            target, relative = self._resolve_file(directory, path)
+            normalized = relative.as_posix()
+            if normalized in seen:
+                raise ProjectError(
+                    "invalid_generation", "The approved changes contain duplicate paths."
+                )
+            seen.add(normalized)
+            encoded = content.encode("utf-8")
+            if len(encoded) > self.max_file_bytes:
+                raise ProjectError(
+                    "file_too_large",
+                    f"File exceeds the configured {self.max_file_bytes}-byte limit.",
+                    413,
+                )
+            _safe_text(target, encoded)
+            actual_hash = None
+            if target.exists():
+                if not target.is_file() or target.is_symlink():
+                    raise ProjectError("invalid_path", "The project path is not a regular file.")
+                actual_hash = hashlib.sha256(_read_bounded(target, self.max_file_bytes)).hexdigest()
+            if actual_hash != expected_hash:
+                raise ProjectError(
+                    "project_conflict",
+                    "A proposed file changed after generation. Generate a fresh comparison "
+                    "before applying.",
+                    409,
+                )
+            prepared.append((normalized, content, expected_hash))
+        if not prepared:
+            raise ProjectError("invalid_generation", "No generated files were approved.")
+        # Every path, size, content rule, and base hash is checked before the first write.
+        return [self.write_file(project_id, path, content) for path, content, _ in prepared]
 
     def tree(self, project_id: str) -> dict[str, Any]:
         directory = self._directory(project_id)

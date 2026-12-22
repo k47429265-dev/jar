@@ -49,19 +49,23 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        database_initialized = False
         try:
-            app_database.migrate()
-            ensure_cost_catalog(app_database, app_settings)
-        except Exception as exc:
-            logger.error("database initialization failed (%s)", type(exc).__name__)
-            app_database.dispose()
-            raise RuntimeError("The local database could not be initialized.") from None
-        try:
+            try:
+                app_database.migrate()
+                ensure_cost_catalog(app_database, app_settings)
+                database_initialized = True
+            except Exception as exc:
+                logger.error("database initialization failed (%s)", type(exc).__name__)
+                raise RuntimeError("The local database could not be initialized.") from None
             await agent_runtime.recover()
             yield
         finally:
-            await agent_runtime.shutdown()
-            app_database.dispose()
+            try:
+                if database_initialized:
+                    await agent_runtime.shutdown()
+            finally:
+                app_database.dispose()
 
     application = FastAPI(
         title="JARVIS Local API",

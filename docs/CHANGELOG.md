@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-20 — Phase 09 AI software development (local acceptance complete)
+
+- Added metered structured requirements planning and file-manifest validation, template selection, acceptance checklist/architecture output, and source generation in groups of up to four files.
+- Added selected-file project context, project-level saved instructions, strict path/size/content screening, preview-only proposals, before/after UI review, explicit apply confirmation, and SHA-256 stale-base protection. Generated files remain inert; API/UI label them not executed and not verified.
+- Added API/service/provider-fake tests and a frontend proposal/apply workflow test; fixed startup-failure database disposal and added lifecycle regression tests. No new production dependency or migration.
+- Final local validation: backend **100 tests** with Ruff/format; frontend **19 tests**, TypeScript typecheck and production build passed. No live/paid provider request or generated-code execution. Phase 09 is locally complete within this scope; do not start Phase 10 before approval.
+
 ## 2026-12-20 — Phase 08 project workspaces and file management (local acceptance complete)
 
 - Added isolated UUID project directories, JSON project metadata, project catalog integration and a defined source/tests/documentation/snapshots/artifacts layout.

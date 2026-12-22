@@ -1,6 +1,6 @@
 # JARVIS architecture baseline
 
-**Status:** Phases 01–08 are implemented within their documented local boundaries; Phase 09+ remains target architecture.
+**Status:** Phases 01–09 are implemented within documented local boundaries. Phase 09 live-provider output quality and manual browser/accessibility QA remain unverified; Phase 10+ remains target architecture.
 **Source of truth:** Master specification sections 3–14.
 **Updated:** 2026-12-20.
 
@@ -31,7 +31,7 @@ React + TypeScript browser UI
 Later, on-demand only: isolated cloud sandbox behind a provider-neutral interface.
 ```
 
-The current implementation includes Phases 01–08: local API/config/logging/health, SQLite conversations/settings/tasks/costs, provider-neutral chat, scoped registered tools, durable task runtime, cost controls, and isolated project directories. Phase 08 project metadata and files live under the application data root, separate from administrator-approved arbitrary workspaces. Project content is accessed through the project service/API and a lazily loaded editor; generated code is not executed. Memory and Phase 09+ modules remain targets.
+Phases 01–09 are implemented within their documented local boundaries. Phase 09's provider-backed software planner uses the existing metered provider interface, strict structured outputs, a bounded selected project context, and grouped source generation. It returns a proposal without writing; explicit approval applies only the proposed paths after base-file hash checks. Project instructions are stored in project metadata. Generated code remains inert text and is never executed by JARVIS. Live provider output and manual QA remain unverified; Phase 10 sandboxing and later modules remain target architecture.
 
 ## Trust boundaries and data flow
 
@@ -88,4 +88,4 @@ No agent framework, multi-agent delegation, semantic/vector database, scheduler,
 
 **Phase 08:** project catalog and UUID-isolated directory layout, bounded text file APIs/tree/search/compare, lazy editor with tabs and unsaved state, integrity-checked snapshots/restore, and safe curated ZIP import/export. File/archive size limits are configurable; project control metadata/snapshots/artifacts remain out of exports. No new dependency or migration. Manual visual/accessibility/device QA remains outstanding; see the Phase 08 architecture review and completion report.
 
-**Not implemented:** project deletion/rename, memory, generated-code execution, sandboxing, or Phase 09+ roadmap modules. Wait for explicit approval before Phase 09.
+**Not implemented / still gated:** Phase 10 sandboxed execution, project deletion/rename, memory, and later roadmap modules. Generated code is never executed by the Phase 09 planner. Do not start Phase 10 before the Phase 09 completion report is reviewed and explicitly approved.
